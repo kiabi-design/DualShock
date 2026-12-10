@@ -51,6 +51,7 @@ final class InputManager {
     private var gyroSteeringLastLX: Double = 128      // smoothed output
 
     // Public getters
+    var isGyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringSensitivity: Double { _gyroSteeringSensitivity }
     var gyroSteeringDeadzone: Double { _gyroSteeringDeadzone }
