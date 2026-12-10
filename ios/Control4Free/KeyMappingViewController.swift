@@ -208,6 +208,7 @@ private final class KeyMappingCell: UITableViewCell {
 
         // Start listening for key presses via GCKeyboard
         // Handler signature: (GCKeyboardInput, GCKey, GCKey.KeyCode, Bool)
+        // GCKey.KeyCode is UInt16 (USB HID usage code)
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
             guard pressed, let self = self else { return }
             let code = self.keyCodeString(keyCode)
@@ -275,8 +276,8 @@ private final class KeyMappingCell: UITableViewCell {
         return map[code] ?? code
     }
 
-    private func keyCodeString(_ keyCode: GCKey.KeyCode) -> String {
-        let code = keyCode.rawValue
+    private func keyCodeString(_ keyCode: UInt16) -> String {
+        let code = keyCode
         switch code {
         case 0x04: return "KeyA"; case 0x05: return "KeyB"; case 0x06: return "KeyC";
         case 0x07: return "KeyD"; case 0x08: return "KeyE"; case 0x09: return "KeyF";
