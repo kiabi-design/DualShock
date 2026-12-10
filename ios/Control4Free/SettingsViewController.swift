@@ -486,8 +486,8 @@ private final class KeyboardTestViewController: UIViewController {
         ])
 
         // Listen for keys
-        // Handler signature: (GCKeyboardInput, GCKey, GCKey.KeyCode, Bool)
-        // GCKey.KeyCode is UInt16 (USB HID usage code)
+        // Handler signature: (GCKeyboardInput, GCKey, GCKeyCode, Bool)
+        // GCKeyCode is the USB HID usage code type
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
             guard pressed, let self = self else { return }
             let code = self.keyCodeString(keyCode)
@@ -504,7 +504,7 @@ private final class KeyboardTestViewController: UIViewController {
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
     }
 
-    private func keyCodeString(_ keyCode: UInt16) -> String {
+    private func keyCodeString(_ keyCode: GCKeyCode) -> String {
         let code = keyCode
         switch code {
         case 0x04: return "KeyA"; case 0x05: return "KeyB"; case 0x06: return "KeyC";

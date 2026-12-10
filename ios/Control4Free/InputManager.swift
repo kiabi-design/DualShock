@@ -216,8 +216,8 @@ final class InputManager {
 
     private func setupKeyboardInputs(_ keyboard: GCKeyboard) {
         // Use coalesced keyboard for all key events
-        // Handler signature: (GCKeyboardInput, GCKey, GCKey.KeyCode, Bool)
-        // GCKey.KeyCode is UInt16 (USB HID usage code)
+        // Handler signature: (GCKeyboardInput, GCKey, GCKeyCode, Bool)
+        // GCKeyCode is the USB HID usage code type
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
             self?.processKey(keyCode, pressed: pressed)
         }
@@ -229,7 +229,7 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    private func processKey(_ keyCode: UInt16, pressed: Bool) {
+    private func processKey(_ keyCode: GCKeyCode, pressed: Bool) {
         let codeStr = keyCodeString(keyCode)
         guard let kind = keyMapping[codeStr] else { return }
 
@@ -246,8 +246,8 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    /// Convert keyCode (USB HID usage code) to string identifier matching our mapping
-    private func keyCodeString(_ keyCode: UInt16) -> String {
+    /// Convert GCKeyCode (USB HID usage code) to string identifier matching our mapping
+    private func keyCodeString(_ keyCode: GCKeyCode) -> String {
         // Common key codes (USB HID Keyboard/Keypad page 0x07)
         let code = keyCode
         switch code {
