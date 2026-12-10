@@ -146,7 +146,11 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
 
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
-        config.iceServers = []
+        // Add public STUN servers for NAT traversal (helps on some networks)
+        config.iceServers = [
+            RTCIceServer(urlStrings: ["stun:stun.l.google.com:19302"]),
+            RTCIceServer(urlStrings: ["stun:stun1.l.google.com:19302"]),
+        ]
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = PS4Client.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
             fail(serial, tr("Не удалось создать WebRTC-соединение", "Couldn't create the WebRTC connection"))

@@ -1,4 +1,5 @@
 import UIKit
+import CoreImage
 
 private let hostKey = "ps4host"
 
@@ -12,6 +13,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let settingsButton = UIButton(type: .system)
     private let previewButton = UIButton(type: .system)
+    private let qrButton = UIButton(type: .system)
 
     init(app: AppController, autoConnect: Bool) {
         self.app = app
@@ -34,7 +36,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func build() {
-        // Top bar with Settings and Preview buttons
+        // Top bar with Settings, Preview and QR buttons
         let topBar = UIView()
         topBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(topBar)
@@ -73,6 +75,17 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
         previewButton.translatesAutoresizingMaskIntoConstraints = false
         previewButton.addTarget(self, action: #selector(previewTapped), for: .touchUpInside)
         topBar.addSubview(previewButton)
+
+        qrButton.setTitle("📷", for: .normal)
+        qrButton.titleLabel?.font = .systemFont(ofSize: 20)
+        qrButton.setTitleColor(.white, for: .normal)
+        qrButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
+        qrButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        qrButton.layer.cornerRadius = 10
+        qrButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        qrButton.translatesAutoresizingMaskIntoConstraints = false
+        qrButton.addTarget(self, action: #selector(qrTapped), for: .touchUpInside)
+        topBar.addSubview(qrButton)
 
         let title = UILabel()
         title.text = "Control4Free"
@@ -147,8 +160,11 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
             settingsButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 12),
             settingsButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
-            previewButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            previewButton.trailingAnchor.constraint(equalTo: qrButton.leadingAnchor, constant: -8),
             previewButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+
+            qrButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            qrButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
             // Scroll view
             scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
@@ -181,6 +197,43 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
     @objc private func previewTapped() {
         let vc = GamepadPreviewViewController(app: app)
         app.swap(to: vc)
+    }
+
+    @objc private func qrTapped() {
+        guard let host = hostField.text, !host.isEmpty else {
+            statusLabel.textColor = Theme.warning
+            statusLabel.text = tr("Сначала введите IP-адрес PS4", "Enter PS4 IP address first")
+            return
+        }
+        showQRCode(for: host)
+    }
+
+    private func showQRCode(for host: String) {
+        let normalized = normalize(host) ?? host
+        let urlString = "http://\(normalized)/"
+        guard let data = urlString.data(using: .utf8),
+              let filter = CIFilter(name: "CIQRCodeGenerator") else { return }
+        filter.setValue(data, forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let outputImage = filter.outputImage else { return }
+        let scale = UIScreen.main.scale * 4
+        let scaledImage = outputImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let qrImage = UIImage(ciImage: scaledImage)
+
+        let alert = UIAlertController(title: tr("QR-код для подключения", "QR Code for Connection"), message: urlString, preferredStyle: .alert)
+        let imageView = UIImageView(image: qrImage)
+        imageView.contentMode = .scaleAspectFit
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        alert.view.addSubview(imageView)
+        NSLayoutConstraint.activate([
+            imageView.centerXAnchor.constraint(equalTo: alert.view.centerXAnchor),
+            imageView.topAnchor.constraint(equalTo: alert.view.topAnchor, constant: 60),
+            imageView.widthAnchor.constraint(equalToConstant: 200),
+            imageView.heightAnchor.constraint(equalToConstant: 200),
+            alert.view.heightAnchor.constraint(greaterThanOrEqualToConstant: 300),
+        ])
+        alert.addAction(UIAlertAction(title: tr("Готово", "Done"), style: .default))
+        present(alert, animated: true)
     }
 
     @objc private func connectTapped() {
