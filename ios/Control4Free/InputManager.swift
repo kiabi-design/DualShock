@@ -132,11 +132,6 @@ final class InputManager {
         }
     }
 
-    var isGyroSteeringEnabled: Bool { _gyroSteeringEnabled }
-    var gyroSteeringSensitivity: Double { _gyroSteeringSensitivity }
-    var gyroSteeringDeadzone: Double { _gyroSteeringDeadzone }
-    var gyroSteeringSmoothing: Double { _gyroSteeringSmoothing }
-
     func setGyroSteeringSensitivity(_ value: Double) {
         _gyroSteeringSensitivity = max(0.1, min(3.0, value))
         saveGyroSteeringSettings()
