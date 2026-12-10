@@ -1,0 +1,51 @@
+name: ios
+
+# Builds an UNSIGNED Control4Free.ipa for sideloading (AltStore, Sideloadly, TrollStore...).
+# The PS4 package is built by build.yml; this workflow only covers the iPhone/iPad app.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, next]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build without signing
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project Control4Free.xcodeproj \
+            -scheme Control4Free \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package the IPA
+        run: |
+          version=$(cat VERSION)
+          mkdir -p dist/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Control4Free.app dist/Payload/
+          (cd dist && zip -qry "Control4Free-iOS-$version.ipa" Payload)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Control4Free-iOS
+          path: dist/*.ipa
+          if-no-files-found: error

@@ -1,0 +1,458 @@
+import Foundation
+import WebRTC
+
+struct PadInfo {
+    var pad: Int
+    var name: String
+    var user: String
+    var state: String   // free, connecting, select, ready, paused, error
+    var mine: Bool
+    var clients: Int
+    var color: [Int]
+}
+
+struct RPCError {
+    var code: Int
+    var message: String
+}
+
+/// Talks to the Control4Free service on the PS4 exactly like the web page does (docs/protocol.md):
+/// POST an SDP offer to /rtc, then use two negotiated data channels, `control` (id 0, reliable)
+/// and `input` (id 1, unordered, no retransmits). Everything here runs on the main thread.
+final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
+    enum State: Equatable {
+        case idle, connecting, connected, reconnecting
+        case failed(String)
+    }
+
+    // Callbacks, set by whichever screen is showing.
+    var onState: ((State) -> Void)?
+    var onStatus: (([PadInfo]) -> Void)?
+    var onRumble: ((Int, Int, Int) -> Void)?   // pad, large, small
+    var onRTT: ((Int) -> Void)?
+    var onNotice: ((String) -> Void)?
+    var onPadLost: (() -> Void)?
+
+    private(set) var state: State = .idle
+    private(set) var host = ""
+    private(set) var pads: [PadInfo] = []
+    /// The controller this device wants. Re-claimed automatically after a reconnect.
+    private(set) var wantedPad: Int?
+
+    private static let factory: RTCPeerConnectionFactory = {
+        RTCInitializeSSL()
+        return RTCPeerConnectionFactory()
+    }()
+
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.timeoutIntervalForRequest = 6
+        return URLSession(configuration: config)
+    }()
+
+    private var pc: RTCPeerConnection?
+    private var control: RTCDataChannel?
+    private var input: RTCDataChannel?
+    /// Bumped whenever a peer is created or torn down; stale callbacks compare against it.
+    private var serial = 0
+    private var everConnected = false
+    private var ready = false
+    private var openTimeout: DispatchWorkItem?
+    private var timer: Timer?
+
+    private var nextId = 0
+    private var pending: [Int: (Any?, RPCError?) -> Void] = [:]
+    private var claimInFlight = false
+    private var latencyEnabled = false
+
+    // Input state
+    private var desired = PadState()
+    private var dirty = false
+    private var inputSeq = 0
+    private var history: [(seq: Int, buttons: Int)] = []
+    private var lastButtons = 0
+    private var lastSend: TimeInterval = 0
+    private var lastRx: TimeInterval = 0
+    private var lastProbe: TimeInterval = 0
+    private var probeSeq = 0
+
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    // MARK: - Public API
+
+    func clearHandlers() {
+        onState = nil; onStatus = nil; onRumble = nil; onRTT = nil; onNotice = nil; onPadLost = nil
+    }
+
+    func connect(host: String) {
+        self.host = host
+        everConnected = false
+        pads = []
+        wantedPad = nil
+        openPeer()
+    }
+
+    func disconnect() {
+        closePeer()
+        everConnected = false
+        wantedPad = nil
+        pads = []
+        setState(.idle)
+    }
+
+    /// Ask for one controller (0...3). The answer can take up to ~18 s while the PS4 creates it.
+    func claim(_ pad: Int, completion: ((String?) -> Void)? = nil) {
+        wantedPad = pad
+        claimInFlight = true
+        request("claim", [pad]) { [weak self] result, error in
+            guard let self = self else { return }
+            self.claimInFlight = false
+            if let result = result {
+                self.handleStatus(result)
+                completion?(nil)
+            } else {
+                if error?.code == 409 || error?.code == 503 { self.wantedPad = nil }
+                completion?(error?.message ?? tr("Не удалось занять контроллер", "Couldn't claim the controller"))
+            }
+        }
+    }
+
+    func leave(_ pad: Int) {
+        if wantedPad == pad { wantedPad = nil }
+        request("leave", [pad]) { [weak self] result, _ in
+            if let result = result { self?.handleStatus(result) }
+        }
+    }
+
+    /// Latest controller state from the screen. Button changes go out immediately, analog changes at up to ~120 Hz.
+    func setInput(_ state: PadState) {
+        let buttonsChanged = state.buttons != desired.buttons
+        desired = state
+        dirty = true
+        if buttonsChanged { flush() }
+    }
+
+    // MARK: - Connection
+
+    private func setState(_ new: State) {
+        state = new
+        onState?(new)
+    }
+
+    private func openPeer() {
+        closePeer()
+        setState(everConnected ? .reconnecting : .connecting)
+
+        let config = RTCConfiguration()
+        config.sdpSemantics = .unifiedPlan
+        config.iceServers = []
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        guard let pc = PS4Client.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
+            fail(serial, tr("Не удалось создать WebRTC-соединение", "Couldn't create the WebRTC connection"))
+            return
+        }
+        let controlConfig = RTCDataChannelConfiguration()
+        controlConfig.isNegotiated = true
+        controlConfig.channelId = 0
+        controlConfig.isOrdered = true
+        let inputConfig = RTCDataChannelConfiguration()
+        inputConfig.isNegotiated = true
+        inputConfig.channelId = 1
+        inputConfig.isOrdered = false
+        inputConfig.maxRetransmits = 0
+        guard let control = pc.dataChannel(forLabel: "control", configuration: controlConfig),
+              let input = pc.dataChannel(forLabel: "input", configuration: inputConfig) else {
+            pc.close()
+            fail(serial, tr("Не удалось создать каналы данных", "Couldn't create the data channels"))
+            return
+        }
+        control.delegate = self
+        input.delegate = self
+        self.pc = pc
+        self.control = control
+        self.input = input
+        let id = serial
+
+        let timeout = DispatchWorkItem { [weak self] in
+            self?.fail(id, tr("PS4 не отвечает по UDP 4264. Проверьте сеть (гостевая сеть и изоляция клиентов мешают).",
+                              "The PS4 isn't answering on UDP 4264. Check the network (guest Wi-Fi and client isolation block it)."))
+        }
+        openTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
+
+        pc.offer(for: constraints) { [weak self] offer, error in
+            DispatchQueue.main.async {
+                guard let self = self, id == self.serial else { return }
+                guard let offer = offer else {
+                    self.fail(id, error?.localizedDescription ?? "offer")
+                    return
+                }
+                pc.setLocalDescription(offer) { error in
+                    DispatchQueue.main.async {
+                        guard id == self.serial else { return }
+                        if let error = error {
+                            self.fail(id, error.localizedDescription)
+                            return
+                        }
+                        self.post(offer: pc.localDescription?.sdp ?? offer.sdp, id: id, pc: pc)
+                    }
+                }
+            }
+        }
+    }
+
+    private func post(offer: String, id: Int, pc: RTCPeerConnection) {
+        guard let url = URL(string: "http://\(host)/rtc") else {
+            fail(id, "URL")
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
+        request.httpMethod = "POST"
+        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        request.httpBody = offer.data(using: .utf8)
+        session.dataTask(with: request) { [weak self] data, response, error in
+            DispatchQueue.main.async {
+                guard let self = self, id == self.serial else { return }
+                guard error == nil, let http = response as? HTTPURLResponse, let data = data else {
+                    self.fail(id, error?.localizedDescription ?? tr("Нет ответа от PS4", "No answer from the PS4"))
+                    return
+                }
+                guard http.statusCode == 200, let answer = String(data: data, encoding: .utf8) else {
+                    self.fail(id, self.httpMessage(http.statusCode))
+                    return
+                }
+                pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer)) { error in
+                    DispatchQueue.main.async {
+                        if let error = error, id == self.serial { self.fail(id, error.localizedDescription) }
+                    }
+                }
+            }
+        }.resume()
+    }
+
+    private func httpMessage(_ code: Int) -> String {
+        switch code {
+        case 503: return tr("Служба на PS4 занята или недоступна (503)", "The PS4 service is busy or unavailable (503)")
+        case 403: return tr("PS4 отклонила подключение (403)", "The PS4 refused the connection (403)")
+        default: return tr("PS4 ответила кодом \(code)", "The PS4 answered with code \(code)")
+        }
+    }
+
+    /// One attempt is over. Before the first success this reports the error; afterwards it retries until `disconnect()`.
+    private func fail(_ id: Int, _ message: String) {
+        guard id == serial else { return }
+        closePeer()
+        if everConnected {
+            setState(.reconnecting)
+            let token = serial
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self = self, token == self.serial else { return }
+                self.openPeer()
+            }
+        } else {
+            setState(.failed(message))
+        }
+    }
+
+    private func closePeer() {
+        serial += 1
+        openTimeout?.cancel()
+        openTimeout = nil
+        timer?.invalidate()
+        timer = nil
+        control?.delegate = nil
+        input?.delegate = nil
+        pc?.delegate = nil
+        pc?.close()
+        pc = nil
+        control = nil
+        input = nil
+        ready = false
+        claimInFlight = false
+        pending.removeAll()
+    }
+
+    private func peerReady() {
+        guard !ready else { return }
+        ready = true
+        everConnected = true
+        openTimeout?.cancel()
+        lastRx = now
+        lastSend = 0
+        lastProbe = 0
+        inputSeq = 0
+        history = []
+        lastButtons = 0
+        dirty = true
+        setState(.connected)
+
+        request("info", []) { [weak self] result, _ in
+            if let info = result as? [String: Any] { self?.latencyEnabled = (info["latency"] as? Bool) ?? false }
+        }
+        let t = Timer(timeInterval: 0.008, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        if let pad = wantedPad { claim(pad) }
+    }
+
+    // MARK: - Sending
+
+    private func json(id: Int?, _ method: String, _ params: [Int]) -> String {
+        let list = params.map { String($0) }.joined(separator: ",")
+        if let id = id { return "{\"id\":\(id),\"method\":\"\(method)\",\"params\":[\(list)]}" }
+        return "{\"method\":\"\(method)\",\"params\":[\(list)]}"
+    }
+
+    private func send(_ text: String, on channel: RTCDataChannel?) {
+        guard let channel = channel, channel.readyState == .open, let data = text.data(using: .utf8) else { return }
+        _ = channel.sendData(RTCDataBuffer(data: data, isBinary: false))
+    }
+
+    private func request(_ method: String, _ params: [Int], completion: ((Any?, RPCError?) -> Void)? = nil) {
+        guard let channel = control, channel.readyState == .open else {
+            completion?(nil, RPCError(code: 0, message: tr("Нет соединения", "Not connected")))
+            return
+        }
+        nextId += 1
+        if let completion = completion { pending[nextId] = completion }
+        send(json(id: nextId, method, params), on: channel)
+    }
+
+    private func flush() {
+        guard ready, let pad = wantedPad, let channel = input, channel.readyState == .open else { return }
+        inputSeq += 1
+        let s = desired
+        var params: [Int] = [pad, inputSeq, s.buttons, s.lx, s.ly, s.rx, s.ry, s.l2, s.r2, s.touches.count]
+        for t in s.touches { params += [t.id, t.x, t.y] }
+        let recent = history.filter { $0.seq < inputSeq }.suffix(4)
+        params.append(recent.count)
+        for h in recent { params += [h.seq, h.buttons] }
+        send(json(id: nil, "i", params), on: channel)
+        if s.buttons != lastButtons {
+            history.append((seq: inputSeq, buttons: s.buttons))
+            if history.count > 4 { history.removeFirst(history.count - 4) }
+            lastButtons = s.buttons
+        }
+        lastSend = now
+        dirty = false
+    }
+
+    /// Runs every 8 ms while connected: sends changed input, a keep-alive every second, and link probes every two.
+    private func tick() {
+        let t = now
+        if dirty {
+            flush()
+        } else if wantedPad != nil && t - lastSend >= 1.0 {
+            flush()
+        }
+        if t - lastProbe >= 2.0 {
+            lastProbe = t
+            probeSeq += 1
+            send(json(id: nil, "e", [probeSeq, Int(t * 1000)]), on: input)
+        }
+        if t - lastRx > 4.0 {
+            fail(serial, tr("Связь с PS4 потеряна", "Lost contact with the PS4"))
+        }
+    }
+
+    // MARK: - Receiving
+
+    private func handle(_ text: String) {
+        lastRx = now
+        guard let data = text.data(using: .utf8),
+              let any = try? JSONSerialization.jsonObject(with: data),
+              let object = any as? [String: Any] else { return }
+
+        if let id = object["id"] as? Int {
+            let completion = pending.removeValue(forKey: id)
+            if let result = object["result"] {
+                completion?(result, nil)
+            } else if let e = object["error"] as? [String: Any] {
+                completion?(nil, RPCError(code: (e["code"] as? Int) ?? 0, message: (e["message"] as? String) ?? ""))
+            } else {
+                completion?(nil, RPCError(code: 0, message: ""))
+            }
+            return
+        }
+        guard let method = object["method"] as? String else { return }
+        switch method {
+        case "s":
+            handleStatus(object["params"])
+        case "v":
+            if let p = object["params"] as? [Int], p.count >= 3 { onRumble?(p[0], p[1], p[2]) }
+        case "e":
+            if let p = object["params"] as? [Int], p.count >= 2 {
+                let rtt = max(0, Int(now * 1000) - p[1])
+                onRTT?(rtt)
+                if latencyEnabled { send(json(id: nil, "latency", [p[0], min(rtt, 60000)]), on: input) }
+            }
+        case "error":
+            if let p = object["params"] as? [String: Any], let message = p["message"] as? String { onNotice?(message) }
+        default:
+            break
+        }
+    }
+
+    private func handleStatus(_ value: Any?) {
+        guard let status = value as? [String: Any], let list = status["pads"] as? [[String: Any]] else { return }
+        pads = list.map { p in
+            PadInfo(pad: (p["pad"] as? Int) ?? 0,
+                    name: (p["name"] as? String) ?? "",
+                    user: (p["user"] as? String) ?? "",
+                    state: (p["state"] as? String) ?? "",
+                    mine: (p["mine"] as? Bool) ?? false,
+                    clients: (p["clients"] as? Int) ?? 0,
+                    color: (p["color"] as? [Int]) ?? [255, 255, 255])
+        }
+        onStatus?(pads)
+        // The PS4 freed our controller (the user logged out there): drop the selection, don't re-claim.
+        if let wanted = wantedPad, !claimInFlight,
+           let info = pads.first(where: { $0.pad == wanted }), !info.mine, info.state == "free" {
+            wantedPad = nil
+            onPadLost?()
+        }
+    }
+
+    private func channelChanged(_ channel: RTCDataChannel) {
+        guard channel === control || channel === input else { return }
+        switch channel.readyState {
+        case .open:
+            if control?.readyState == .open && input?.readyState == .open { peerReady() }
+        case .closed:
+            fail(serial, tr("Соединение закрыто", "Connection closed"))
+        default:
+            break
+        }
+    }
+
+    // MARK: - RTCDataChannelDelegate
+
+    func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        DispatchQueue.main.async { self.channelChanged(dataChannel) }
+    }
+
+    func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard let text = String(data: buffer.data, encoding: .utf8) else { return }
+        DispatchQueue.main.async { self.handle(text) }
+    }
+
+    // MARK: - RTCPeerConnectionDelegate
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        guard newState == .failed || newState == .closed else { return }
+        DispatchQueue.main.async {
+            guard peerConnection === self.pc else { return }
+            self.fail(self.serial, tr("Соединение с PS4 прервано", "The connection to the PS4 dropped"))
+        }
+    }
+}
