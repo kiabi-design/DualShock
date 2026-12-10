@@ -72,6 +72,26 @@ final class KeyMappingViewController: UIViewController {
         })
         present(alert, animated: true)
     }
+
+    private func updateMapping(at index: Int, keyCode: String, newKind: Kind?) {
+        if let newKind = newKind {
+            InputManager.shared.setKeyMapping(keyCode, newKind)
+        } else {
+            InputManager.shared.setKeyMapping(keyCode, nil)
+        }
+        loadMappings()
+    }
+
+    private func deleteMapping(at index: Int) {
+        let keyCode = mappings[index].keyCode
+        InputManager.shared.setKeyMapping(keyCode, nil)
+        loadMappings()
+    }
+
+    private func addMapping(keyCode: String, kind: Kind) {
+        InputManager.shared.setKeyMapping(keyCode, kind)
+        loadMappings()
+    }
 }
 
 extension KeyMappingViewController: UITableViewDataSource {
@@ -187,9 +207,10 @@ private final class KeyMappingCell: UITableViewCell {
         deleteButton.isHidden = true
 
         // Start listening for key presses via GCKeyboard
-        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, key, _, pressed in
-            guard pressed, let self = self, let key = key as? GCKeyboardKey else { return }
-            let code = self.keyCodeString(key)
+        // Handler signature: (GCKeyboardInput, GCKey, GCKey.KeyCode, Bool)
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
+            guard pressed, let self = self else { return }
+            let code = self.keyCodeString(keyCode)
             DispatchQueue.main.async {
                 self.keyLabel.text = self.formatKeyCode(code)
                 self.addKeyField?.text = code
@@ -254,8 +275,8 @@ private final class KeyMappingCell: UITableViewCell {
         return map[code] ?? code
     }
 
-    private func keyCodeString(_ key: GCKeyboardKey) -> String {
-        let code = key.keyCode
+    private func keyCodeString(_ keyCode: GCKey.KeyCode) -> String {
+        let code = keyCode.rawValue
         switch code {
         case 0x04: return "KeyA"; case 0x05: return "KeyB"; case 0x06: return "KeyC";
         case 0x07: return "KeyD"; case 0x08: return "KeyE"; case 0x09: return "KeyF";

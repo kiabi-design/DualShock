@@ -185,8 +185,7 @@ extension SettingsViewController: UITableViewDelegate {
         )
         alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: tr("Забыть", "Forget"), style: .destructive) { [weak self] _ in
-            // Note: GCController doesn't have a direct "forget" API, but we can stop listening
-            self?.inputManager.connectedGamepad = nil
+            self?.inputManager.forgetGamepad()
             self?.tableView.reloadSections(IndexSet(integer: Section.gamepad.rawValue), with: .automatic)
         })
         present(alert, animated: true)
@@ -428,7 +427,7 @@ private final class GamepadTestViewController: UIViewController {
                 "A:\(ext.buttonA.isPressed ? "●" : "○") B:\(ext.buttonB.isPressed ? "●" : "○") X:\(ext.buttonX.isPressed ? "●" : "○") Y:\(ext.buttonY.isPressed ? "●" : "○")",
                 "L1:\(ext.leftShoulder.isPressed ? "●" : "○") R1:\(ext.rightShoulder.isPressed ? "●" : "○")",
                 "L2:\(ext.leftTrigger.value.rounded(to: 2)) R2:\(ext.rightTrigger.value.rounded(to: 2))",
-                "L3:\(ext.leftThumbstickButton.isPressed ? "●" : "○") R3:\(ext.rightThumbstickButton.isPressed ? "●" : "○")",
+                "L3:\(ext.leftThumbstickButton?.isPressed ?? false ? "●" : "○") R3:\(ext.rightThumbstickButton?.isPressed ?? false ? "●" : "○")",
                 "Menu:\(ext.buttonMenu.isPressed ? "●" : "○") Home:\(ext.buttonHome?.isPressed ?? false ? "●" : "○")"
             ]
         } else if let micro = gc.microGamepad {
@@ -487,9 +486,10 @@ private final class KeyboardTestViewController: UIViewController {
         ])
 
         // Listen for keys
-        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, key, _, pressed in
-            guard pressed, let self = self, let key = key as? GCKeyboardKey else { return }
-            let code = self.keyCodeString(key)
+        // Handler signature: (GCKeyboardInput, GCKey, GCKey.KeyCode, Bool)
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
+            guard pressed, let self = self else { return }
+            let code = self.keyCodeString(keyCode)
             let action = InputManager.shared.getKeyMapping()[code]?.title ?? tr("— не назначено —", "— unassigned —")
             let line = "\(code) → \(action)"
             DispatchQueue.main.async {
@@ -503,8 +503,8 @@ private final class KeyboardTestViewController: UIViewController {
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
     }
 
-    private func keyCodeString(_ key: GCKeyboardKey) -> String {
-        let code = key.keyCode
+    private func keyCodeString(_ keyCode: GCKey.KeyCode) -> String {
+        let code = keyCode.rawValue
         switch code {
         case 0x04: return "KeyA"; case 0x05: return "KeyB"; case 0x06: return "KeyC";
         case 0x07: return "KeyD"; case 0x08: return "KeyE"; case 0x09: return "KeyF";

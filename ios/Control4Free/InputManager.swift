@@ -8,6 +8,14 @@ final class InputManager {
 
     // MARK: - Public state
     private(set) var connectedGamepad: GCController?
+
+    func forgetGamepad() {
+        if let controller = connectedGamepad {
+            clearGamepadInputs(controller)
+            connectedGamepad = nil
+            onGamepadStateChange?(nil)
+        }
+    }
     private(set) var connectedKeyboard: GCKeyboard?
 
     // Callbacks
@@ -208,8 +216,9 @@ final class InputManager {
 
     private func setupKeyboardInputs(_ keyboard: GCKeyboard) {
         // Use coalesced keyboard for all key events
-        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, key, _, pressed in
-            self?.processKey(key, pressed: pressed)
+        // Handler signature: (GCKeyboardInput, GCKey, GCKey.KeyCode, Bool)
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
+            self?.processKey(keyCode, pressed: pressed)
         }
     }
 
@@ -219,9 +228,9 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    private func processKey(_ key: GCKeyboardKey, pressed: Bool) {
-        let keyCode = keyCodeString(key)
-        guard let kind = keyMapping[keyCode] else { return }
+    private func processKey(_ keyCode: GCKey.KeyCode, pressed: Bool) {
+        let codeStr = keyCodeString(keyCode)
+        guard let kind = keyMapping[codeStr] else { return }
 
         if pressed {
             keyboardInput.buttons |= kind.bit
@@ -236,11 +245,10 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    /// Convert GCKeyboardKey to string identifier matching our mapping
-    private func keyCodeString(_ key: GCKeyboardKey) -> String {
-        // GCKey doesn't expose a simple string, use keyCode (USB HID usage)
+    /// Convert GCKey.KeyCode to string identifier matching our mapping
+    private func keyCodeString(_ keyCode: GCKey.KeyCode) -> String {
         // Common key codes (USB HID Keyboard/Keypad page 0x07)
-        let code = key.keyCode
+        let code = keyCode.rawValue
         switch code {
         // Letters
         case 0x04: return "KeyA"
@@ -367,7 +375,7 @@ final class InputManager {
 
     func getKeyMapping() -> [String: Kind] { keyMapping }
 
-    private func setupDefaultKeyMapping() {
+    func setupDefaultKeyMapping() {
         let defaults: [(String, Kind)] = [
             // Movement - WASD + Arrows both map to left stick / D-pad
             ("KeyW", .up),
