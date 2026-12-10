@@ -1,6 +1,7 @@
 import Foundation
 import GameController
 import UIKit
+import CoreMotion
 
 /// Manages all external input sources (Bluetooth gamepad, keyboard) and merges with touch input.
 final class InputManager {
@@ -37,6 +38,18 @@ final class InputManager {
     // Mouse input
     internal var mouseInput = PadState()
 
+    // Gyro steering input (merged into left stick X)
+    private var gyroSteeringInput = PadState()
+
+    // Gyro steering (phone tilt -> left stick X for racing games)
+    private var motionManager: CMMotionManager?
+    private var gyroSteeringEnabled = false
+    private var gyroSteeringSensitivity: Double = 1.0  // multiplier
+    private var gyroSteeringDeadzone: Double = 0.05   // radians (~3 degrees)
+    private var gyroSteeringSmoothing: Double = 0.85  // low-pass filter (0-1)
+    private var gyroSteeringZeroRoll: Double = 0      // calibrated zero offset
+    private var gyroSteeringLastLX: Double = 128      // smoothed output
+
     // Mouse mode: shooter (mouse = right stick + L2/R2) or racing (mouse = right stick only)
     enum MouseMode: String { case shooter, racing
         var title: String {
@@ -63,8 +76,139 @@ final class InputManager {
         setupGameControllerObservers()
         setupKeyboardObservers()
         setupMouseObservers()
+        loadGyroSteeringSettings()
         loadKeyMapping()
         if keyMapping.isEmpty { setupDefaultKeyMapping() }
+    }
+
+    // MARK: - Gyro Steering
+
+    private func loadGyroSteeringSettings() {
+        gyroSteeringEnabled = UserDefaults.standard.bool(forKey: "gyroSteeringEnabled")
+        gyroSteeringSensitivity = UserDefaults.standard.double(forKey: "gyroSteeringSensitivity")
+        if gyroSteeringSensitivity == 0 { gyroSteeringSensitivity = 1.0 }
+        gyroSteeringDeadzone = UserDefaults.standard.double(forKey: "gyroSteeringDeadzone")
+        if gyroSteeringDeadzone == 0 { gyroSteeringDeadzone = 0.05 }
+        gyroSteeringSmoothing = UserDefaults.standard.double(forKey: "gyroSteeringSmoothing")
+        if gyroSteeringSmoothing == 0 { gyroSteeringSmoothing = 0.85 }
+        gyroSteeringZeroRoll = UserDefaults.standard.double(forKey: "gyroSteeringZeroRoll")
+        if gyroSteeringEnabled {
+            startGyroSteering()
+        }
+    }
+
+    private func saveGyroSteeringSettings() {
+        UserDefaults.standard.set(gyroSteeringEnabled, forKey: "gyroSteeringEnabled")
+        UserDefaults.standard.set(gyroSteeringSensitivity, forKey: "gyroSteeringSensitivity")
+        UserDefaults.standard.set(gyroSteeringDeadzone, forKey: "gyroSteeringDeadzone")
+        UserDefaults.standard.set(gyroSteeringSmoothing, forKey: "gyroSteeringSmoothing")
+        UserDefaults.standard.set(gyroSteeringZeroRoll, forKey: "gyroSteeringZeroRoll")
+    }
+
+    func toggleGyroSteering() {
+        gyroSteeringEnabled.toggle()
+        saveGyroSteeringSettings()
+        if gyroSteeringEnabled {
+            startGyroSteering()
+        } else {
+            stopGyroSteering()
+        }
+    }
+
+    func setGyroSteeringEnabled(_ enabled: Bool) {
+        guard gyroSteeringEnabled != enabled else { return }
+        gyroSteeringEnabled = enabled
+        saveGyroSteeringSettings()
+        if enabled {
+            startGyroSteering()
+        } else {
+            stopGyroSteering()
+        }
+    }
+
+    var isGyroSteeringEnabled: Bool { gyroSteeringEnabled }
+    var gyroSteeringSensitivity: Double { gyroSteeringSensitivity }
+    var gyroSteeringDeadzone: Double { gyroSteeringDeadzone }
+    var gyroSteeringSmoothing: Double { gyroSteeringSmoothing }
+
+    func setGyroSteeringSensitivity(_ value: Double) {
+        gyroSteeringSensitivity = max(0.1, min(3.0, value))
+        saveGyroSteeringSettings()
+    }
+
+    func setGyroSteeringDeadzone(_ value: Double) {
+        gyroSteeringDeadzone = max(0, min(0.3, value))
+        saveGyroSteeringSettings()
+    }
+
+    func setGyroSteeringSmoothing(_ value: Double) {
+        gyroSteeringSmoothing = max(0, min(0.99, value))
+        saveGyroSteeringSettings()
+    }
+
+    func calibrateGyroSteeringZero() {
+        // Capture current roll as zero point
+        if let attitude = motionManager?.deviceMotion?.attitude {
+            gyroSteeringZeroRoll = attitude.roll
+            saveGyroSteeringSettings()
+        }
+    }
+
+    private func startGyroSteering() {
+        guard motionManager == nil else { return }
+        let manager = CMMotionManager()
+        manager.deviceMotionUpdateInterval = 1.0 / 60.0  // 60 Hz
+        motionManager = manager
+
+        // Start device motion updates on a background queue
+        let queue = OperationQueue()
+        queue.name = "GyroSteeringQueue"
+        queue.maxConcurrentOperationCount = 1
+
+        manager.startDeviceMotionUpdates(using: .xMagneticNorthZVertical, to: queue) { [weak self] motion, error in
+            guard let self = self, let motion = motion, self.gyroSteeringEnabled else { return }
+            self.processGyroSteering(motion)
+        }
+    }
+
+    private func stopGyroSteering() {
+        motionManager?.stopDeviceMotionUpdates()
+        motionManager = nil
+        // Reset left stick X to center when disabled
+        gyroSteeringLastLX = 128
+        mergeAndEmit()
+    }
+
+    private func processGyroSteering(_ motion: CMDeviceMotion) {
+        // Get roll (tilt left/right). In landscape, this maps to left stick X.
+        // attitude.roll is in radians: -π to π
+        // Positive roll = tilt right, negative = tilt left
+        let rawRoll = motion.attitude.roll - gyroSteeringZeroRoll
+
+        // Apply deadzone
+        let absRoll = abs(rawRoll)
+        guard absRoll > gyroSteeringDeadzone else {
+            // Within deadzone: smooth back to center
+            let center = 128.0
+            gyroSteeringLastLX = gyroSteeringLastLX * gyroSteeringSmoothing + center * (1 - gyroSteeringSmoothing)
+            gyroSteeringInput.lx = Int(gyroSteeringLastLX.rounded())
+            mergeAndEmit()
+            return
+        }
+
+        // Map roll to left stick X range (-127 to +127 around center 128)
+        // Scale by sensitivity: at max sensitivity, ±30° (~0.52 rad) = full range
+        let maxRoll: Double = 0.52  // ~30 degrees
+        let clampedRoll = max(-maxRoll, min(maxRoll, rawRoll))
+        let normalized = clampedRoll / maxRoll  // -1 to 1
+        let targetLX = 128 + normalized * 127 * gyroSteeringSensitivity
+
+        // Clamp and smooth
+        let clampedTarget = min(255, max(0, targetLX))
+        gyroSteeringLastLX = gyroSteeringLastLX * gyroSteeringSmoothing + clampedTarget * (1 - gyroSteeringSmoothing)
+
+        gyroSteeringInput.lx = Int(gyroSteeringLastLX.rounded())
+        mergeAndEmit()
     }
 
     // MARK: - Gamepad
@@ -614,6 +758,11 @@ final class InputManager {
         }
         merged.l2 = max(merged.l2, mouseInput.l2)
         merged.r2 = max(merged.r2, mouseInput.r2)
+
+        // Merge gyro steering: override left stick X when enabled and non-centered
+        if gyroSteeringEnabled && gyroSteeringInput.lx != 128 {
+            merged.lx = gyroSteeringInput.lx
+        }
 
         onMergedInput?(merged)
     }

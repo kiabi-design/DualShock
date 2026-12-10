@@ -9,6 +9,7 @@ final class KeyMappingViewController: UIViewController {
     private var editingKeyCode: String?
 
     override var prefersStatusBarHidden: Bool { false }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
     override func viewDidLoad() {
         super.viewDidLoad()

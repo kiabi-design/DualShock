@@ -21,6 +21,8 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.background

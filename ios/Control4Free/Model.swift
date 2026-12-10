@@ -76,6 +76,7 @@ enum Kind: String, CaseIterable {
     case up, right, down, left, triangle, circle, cross, square
     case l1, r1, l2, r2, l3, r3
     case share, options, ps, touchpad, leftStick, rightStick
+    case gyroToggle  // Gyro steering on/off button
 
     /// Bit in the `buttons` mask (docs/protocol.md). Sticks have none.
     var bit: Int {
@@ -98,6 +99,7 @@ enum Kind: String, CaseIterable {
         case .square: return 0x8000
         case .ps: return 0x10000
         case .touchpad: return 0x100000
+        case .gyroToggle: return 0x200000  // Custom bit for gyro toggle
         case .leftStick, .rightStick: return 0
         }
     }
@@ -117,6 +119,7 @@ enum Kind: String, CaseIterable {
         case .share: return "SHARE"
         case .options: return "OPTIONS"
         case .ps: return "PS"
+        case .gyroToggle: return "GYRO"
         default: return ""
         }
     }
@@ -143,6 +146,7 @@ enum Kind: String, CaseIterable {
         case .touchpad: return tr("Тачпад", "Touchpad")
         case .leftStick: return tr("Левый стик", "Left stick")
         case .rightStick: return tr("Правый стик", "Right stick")
+        case .gyroToggle: return tr("Гиро-руль", "Gyro Steering")
         }
     }
 
@@ -158,6 +162,7 @@ enum Kind: String, CaseIterable {
         case .ps: return CGSize(width: 48, height: 48)
         case .touchpad: return CGSize(width: 280, height: 130)
         case .leftStick, .rightStick: return CGSize(width: 140, height: 140)
+        case .gyroToggle: return CGSize(width: 70, height: 44)
         }
     }
 }
@@ -178,6 +183,7 @@ enum LayoutStore {
         let table: [(Kind, CGFloat, CGFloat)] = [
             (.l2, 0.07, 0.08), (.l1, 0.19, 0.08), (.r1, 0.81, 0.08), (.r2, 0.93, 0.08),
             (.share, 0.37, 0.09), (.options, 0.63, 0.09),
+            (.gyroToggle, 0.50, 0.09),  // Top center, between share and options
             (.touchpad, 0.50, 0.36),
             (.up, 0.13, 0.28), (.left, 0.06, 0.42), (.right, 0.20, 0.42), (.down, 0.13, 0.56),
             (.triangle, 0.87, 0.28), (.square, 0.80, 0.42), (.circle, 0.94, 0.42), (.cross, 0.87, 0.56),

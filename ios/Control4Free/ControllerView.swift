@@ -19,7 +19,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     /// Back to front; touches hit the front-most visible control.
     private let order: [Kind] = [.touchpad, .leftStick, .rightStick, .l2, .r2, .l1, .r1,
                                  .up, .right, .down, .left, .triangle, .circle, .cross, .square,
-                                 .share, .options, .ps, .l3, .r3]
+                                 .share, .options, .gyroToggle, .ps, .l3, .r3]
 
     private struct Track {
         var kind: Kind?

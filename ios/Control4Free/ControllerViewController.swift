@@ -36,6 +36,7 @@ final class ControllerViewController: UIViewController {
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
 
     // MARK: - Setup
 
@@ -71,6 +72,15 @@ final class ControllerViewController: UIViewController {
         pad.onState = { [weak self] state in
             guard let self = self else { return }
             if self.tapHaptics && (state.buttons & ~self.previousButtons) != 0 { self.haptics.tick() }
+
+            // Check if gyro toggle button was pressed
+            let gyroToggleBit = Kind.gyroToggle.bit
+            let wasPressed = (self.previousButtons & gyroToggleBit) != 0
+            let isPressed = (state.buttons & gyroToggleBit) != 0
+            if !wasPressed && isPressed {
+                self.inputManager.toggleGyroSteering()
+            }
+
             self.previousButtons = state.buttons
             self.inputManager.updateTouchInput(state)
         }

@@ -15,6 +15,7 @@ final class SettingsViewController: UIViewController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var prefersStatusBarHidden: Bool { false }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -68,7 +69,8 @@ extension SettingsViewController: UITableViewDataSource {
         case haptics = 3
         case language = 4
         case mouse = 5
-        case reset = 6
+        case gyro = 6
+        case reset = 7
 
         var title: String {
             switch self {
@@ -78,6 +80,7 @@ extension SettingsViewController: UITableViewDataSource {
             case .haptics: return tr("Виброотклик", "Haptics")
             case .language: return tr("Язык", "Language")
             case .mouse: return tr("Мышь", "Mouse")
+            case .gyro: return tr("Гиро-руль", "Gyro Steering")
             case .reset: return tr("Сброс", "Reset")
             }
         }
@@ -98,6 +101,7 @@ extension SettingsViewController: UITableViewDataSource {
         case .haptics: return 1 // Toggle
         case .language: return AppLanguage.allCases.count // Language options
         case .mouse: return 3 // Status, Mode, Test
+        case .gyro: return 5 // Enabled, Sensitivity, Deadzone, Smoothing, Calibrate
         case .reset: return 1 // Reset All
         }
     }
@@ -161,6 +165,35 @@ extension SettingsViewController: UITableViewDataSource {
             }
         case .reset:
             cell.configure(title: tr("Сбросить всё", "Reset All"), subtitle: tr("Раскладка, прозрачность, назначения клавиш", "Layout, opacity, key mappings"), accessory: .destructive)
+        case .gyro:
+            switch indexPath.row {
+            case 0:
+                cell.configure(title: tr("Включить гиро-руль", "Enable Gyro Steering"), subtitle: inputManager.isGyroSteeringEnabled ? tr("Включено", "On") : tr("Выключено", "Off"), accessory: .toggle(on: inputManager.isGyroSteeringEnabled) { [weak self] newValue in
+                    self?.inputManager.setGyroSteeringEnabled(newValue)
+                    self?.tableView.reloadRows(at: [indexPath], with: .none)
+                })
+            case 1:
+                let sens = inputManager.gyroSteeringSensitivity
+                cell.configure(title: tr("Чувствительность", "Sensitivity"), subtitle: String(format: "%.1fx", sens), accessory: .slider(value: Float(sens), min: 0.1, max: 3.0) { [weak self] newValue in
+                    self?.inputManager.setGyroSteeringSensitivity(Double(newValue))
+                    self?.tableView.reloadRows(at: [indexPath], with: .none)
+                })
+            case 2:
+                let dz = inputManager.gyroSteeringDeadzone
+                cell.configure(title: tr("Мёртвая зона", "Deadzone"), subtitle: String(format: "%.0f°", dz * 180 / .pi), accessory: .slider(value: Float(dz), min: 0, max: 0.3) { [weak self] newValue in
+                    self?.inputManager.setGyroSteeringDeadzone(Double(newValue))
+                    self?.tableView.reloadRows(at: [indexPath], with: .none)
+                })
+            case 3:
+                let smooth = inputManager.gyroSteeringSmoothing
+                cell.configure(title: tr("Сглаживание", "Smoothing"), subtitle: String(format: "%.0f%%", (1 - smooth) * 100), accessory: .slider(value: Float(smooth), min: 0, max: 0.99) { [weak self] newValue in
+                    self?.inputManager.setGyroSteeringSmoothing(Double(newValue))
+                    self?.tableView.reloadRows(at: [indexPath], with: .none)
+                })
+            case 4:
+                cell.configure(title: tr("Калибровать ноль", "Calibrate Zero"), subtitle: tr("Текущее положение = прямо", "Current position = straight"), accessory: .disclosure)
+            default: break
+            }
         }
         return cell
     }
@@ -206,6 +239,11 @@ extension SettingsViewController: UITableViewDelegate {
             }
         case .reset:
             confirmResetAll()
+        case .gyro:
+            switch indexPath.row {
+            case 4: inputManager.calibrateGyroSteeringZero()
+            default: break
+            }
         default: break
         }
     }
