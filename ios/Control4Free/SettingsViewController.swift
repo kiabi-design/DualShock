@@ -371,6 +371,7 @@ private final class SettingsCell: UITableViewCell {
         case destructive
         case status(Bool)
         case toggle(on: Bool, action: (Bool) -> Void)
+        case slider(value: Float, min: Float, max: Float, action: (Float) -> Void)
     }
 
     private let titleLabel = UILabel()
@@ -378,6 +379,8 @@ private final class SettingsCell: UITableViewCell {
     private let statusView = UIView()
     private var toggleAction: ((Bool) -> Void)?
     private var toggle: UISwitch?
+    private var sliderAction: ((Float) -> Void)?
+    private var slider: UISlider?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -422,6 +425,9 @@ private final class SettingsCell: UITableViewCell {
         toggle?.removeFromSuperview()
         toggle = nil
         toggleAction = nil
+        slider?.removeFromSuperview()
+        slider = nil
+        sliderAction = nil
         accessoryView = nil
         statusView.isHidden = true
     }
@@ -452,10 +458,24 @@ private final class SettingsCell: UITableViewCell {
             toggleAction = action
             toggle = sw
             accessoryView = sw
+        case .slider(let value, let min, let max, let action):
+            accessoryType = .none
+            statusView.isHidden = true
+            let sl = UISlider()
+            sl.minimumValue = min
+            sl.maximumValue = max
+            sl.value = value
+            sl.minimumTrackTintColor = Theme.accent
+            sl.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
+            sliderAction = action
+            slider = sl
+            accessoryView = sl
+            sl.widthAnchor.constraint(equalToConstant: 160).isActive = true
         }
     }
 
     @objc private func toggleChanged(_ sender: UISwitch) { toggleAction?(sender.isOn) }
+    @objc private func sliderChanged(_ sender: UISlider) { sliderAction?(sender.value) }
 }
 
 private final class SettingsHeaderView: UITableViewHeaderFooterView {
