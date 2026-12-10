@@ -129,6 +129,7 @@ struct ElementLayout: Codable, Equatable {
     var cy: CGFloat
     var scale: CGFloat
     var visible: Bool
+    var opacity: CGFloat = 1  // Per-button opacity (0...1), added v2 — default 1 for backward compat
 }
 
 enum LayoutStore {

@@ -128,7 +128,7 @@ final class SettingsViewController: UIViewController {
 
         opacitySlider.minimumValue = 0
         opacitySlider.maximumValue = 1
-        opacitySlider.value = Float(ControllerView.globalOpacity)
+        opacitySlider.value = Float(pad.selectedOpacity ?? 1)
         opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
         opacitySlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
 
@@ -171,10 +171,14 @@ final class SettingsViewController: UIViewController {
             nameLabel.text = kind.title
             slider.isEnabled = true
             slider.value = Float(pad.selectedScale ?? 1)
+            opacitySlider.isEnabled = true
+            opacitySlider.value = Float(pad.selectedOpacity ?? 1)
             removeButton?.isEnabled = true
         } else {
             nameLabel.text = tr("Выберите кнопку", "Pick a control")
             slider.isEnabled = false
+            opacitySlider.isEnabled = false
+            opacitySlider.value = 1
             removeButton?.isEnabled = false
         }
         updateAddEnabled()
@@ -196,7 +200,7 @@ final class SettingsViewController: UIViewController {
     @objc private func sliderDone() { pad.commitLayout() }
 
     @objc private func opacityChanged() {
-        pad.setGlobalOpacity(CGFloat(opacitySlider.value))
+        pad.setSelectedOpacity(CGFloat(opacitySlider.value))
     }
 
     @objc private func removeTapped() {

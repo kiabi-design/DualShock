@@ -100,7 +100,9 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         for kind in order {
             guard let v = elements[kind] else { continue }
             v.frame = frame(for: kind)
-            v.isHidden = !(config[kind]?.visible ?? true)
+            let layout = config[kind]
+            v.isHidden = !(layout?.visible ?? true)
+            v.opacity = layout?.opacity ?? 1
             v.setNeedsDisplay()
         }
     }
@@ -227,10 +229,18 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     }
 
     var selectedScale: CGFloat? { selected.flatMap { config[$0]?.scale } }
+    var selectedOpacity: CGFloat? { selected.flatMap { config[$0]?.opacity } }
 
     func setSelectedScale(_ scale: CGFloat) {
         guard let k = selected, var l = config[k] else { return }
         l.scale = min(max(scale, 0.4), 2.6)
+        config[k] = l
+        setNeedsLayout()
+    }
+
+    func setSelectedOpacity(_ opacity: CGFloat) {
+        guard let k = selected, var l = config[k] else { return }
+        l.opacity = min(max(opacity, 0), 1)
         config[k] = l
         setNeedsLayout()
     }
