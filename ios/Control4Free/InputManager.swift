@@ -304,8 +304,8 @@ final class InputManager {
             self?.processMouseMove(deltaX: Double(deltaX), deltaY: Double(deltaY))
         }
 
-        // Mouse buttons - all are optional GCControllerButtonInput?
-        mouse.mouseInput?.leftButton?.valueChangedHandler = { [weak self] _, _, pressed in
+        // Mouse buttons: leftButton is non-optional, rightButton/middleButton are optional
+        mouse.mouseInput?.leftButton.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.left, pressed: pressed)
         }
         mouse.mouseInput?.rightButton?.valueChangedHandler = { [weak self] _, _, pressed in
@@ -323,7 +323,7 @@ final class InputManager {
 
     private func clearMouseInputs(_ mouse: GCMouse) {
         mouse.mouseInput?.mouseMovedHandler = nil
-        mouse.mouseInput?.leftButton?.valueChangedHandler = nil
+        mouse.mouseInput?.leftButton.valueChangedHandler = nil
         mouse.mouseInput?.rightButton?.valueChangedHandler = nil
         mouse.mouseInput?.middleButton?.valueChangedHandler = nil
         mouse.mouseInput?.scroll.valueChangedHandler = nil
