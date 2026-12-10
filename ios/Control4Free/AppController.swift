@@ -15,7 +15,7 @@ final class AppController: UIViewController {
         showConnect()
     }
 
-    private func swap(to vc: UIViewController) {
+    func swap(to vc: UIViewController) {
         client.clearHandlers()
         if let old = current {
             old.willMove(toParent: nil)
