@@ -247,12 +247,17 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
         request.httpMethod = "POST"
-        request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
-        // Mimic browser: Origin header (same-origin POST from the served page)
+        let bodyData = offer.data(using: .utf8) ?? Data()
+        request.httpBody = bodyData
+        request.setValue("text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue("\(bodyData.count)", forHTTPHeaderField: "Content-Length")
+        // Mimic browser exactly: Origin, Referer, User-Agent, Accept
         let origin = "http://\(host)"
         request.setValue(origin, forHTTPHeaderField: "Origin")
         request.setValue(origin + "/", forHTTPHeaderField: "Referer")
-        request.httpBody = offer.data(using: .utf8)
+        request.setValue("Control4Free-iOS/2.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        request.setValue("keep-alive", forHTTPHeaderField: "Connection")
         session.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self = self, id == self.serial else { return }

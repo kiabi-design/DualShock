@@ -16,7 +16,6 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let settingsButton = UIButton(type: .system)
     private let previewButton = UIButton(type: .system)
-    private let shareQRButton = UIButton(type: .system)
 
     private var captureSession: AVCaptureSession?
     private var previewLayer: AVCaptureVideoPreviewLayer?
@@ -81,17 +80,6 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
         previewButton.translatesAutoresizingMaskIntoConstraints = false
         previewButton.addTarget(self, action: #selector(previewTapped), for: .touchUpInside)
         topBar.addSubview(previewButton)
-
-        shareQRButton.setTitle("📤", for: .normal)
-        shareQRButton.titleLabel?.font = .systemFont(ofSize: 20)
-        shareQRButton.setTitleColor(.white, for: .normal)
-        shareQRButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
-        shareQRButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
-        shareQRButton.layer.cornerRadius = 10
-        shareQRButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
-        shareQRButton.translatesAutoresizingMaskIntoConstraints = false
-        shareQRButton.addTarget(self, action: #selector(shareQRTapped), for: .touchUpInside)
-        topBar.addSubview(shareQRButton)
 
         let title = UILabel()
         title.text = "Control4Free"
@@ -176,11 +164,8 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
             settingsButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 12),
             settingsButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
-            previewButton.trailingAnchor.constraint(equalTo: shareQRButton.leadingAnchor, constant: -8),
+            previewButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
             previewButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-
-            shareQRButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
-            shareQRButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
             // Scroll view
             scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
