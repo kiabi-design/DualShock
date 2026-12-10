@@ -67,7 +67,8 @@ extension SettingsViewController: UITableViewDataSource {
         case layout = 2
         case haptics = 3
         case language = 4
-        case reset = 5
+        case mouse = 5
+        case reset = 6
 
         var title: String {
             switch self {
@@ -76,6 +77,7 @@ extension SettingsViewController: UITableViewDataSource {
             case .layout: return tr("Раскладка", "Layout")
             case .haptics: return tr("Виброотклик", "Haptics")
             case .language: return tr("Язык", "Language")
+            case .mouse: return tr("Мышь", "Mouse")
             case .reset: return tr("Сброс", "Reset")
             }
         }
@@ -95,6 +97,7 @@ extension SettingsViewController: UITableViewDataSource {
         case .layout: return 2 // Edit Layout, Reset Layout
         case .haptics: return 1 // Toggle
         case .language: return AppLanguage.allCases.count // Language options
+        case .mouse: return 3 // Status, Mode, Test
         case .reset: return 1 // Reset All
         }
     }
@@ -144,6 +147,18 @@ extension SettingsViewController: UITableViewDataSource {
             let lang = AppLanguage.allCases[indexPath.row]
             let isCurrent = (AppLanguage.current == lang)
             cell.configure(title: lang.title, subtitle: isCurrent ? tr("Текущий", "Current") : "", accessory: isCurrent ? .status(true) : .disclosure)
+        case .mouse:
+            switch indexPath.row {
+            case 0:
+                let name = inputManager.connectedMouse?.vendorName ?? tr("Не подключена", "Not connected")
+                cell.configure(title: tr("Подключена", "Connected"), subtitle: name, accessory: .status(inputManager.connectedMouse != nil))
+            case 1:
+                let mode = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
+                cell.configure(title: tr("Режим", "Mode"), subtitle: mode == .shooter ? tr("Шутер (R2/L2 на кнопках мыши)", "Shooter (R2/L2 on mouse buttons)") : tr("Гонки (L2/R2 на клавиатуре)", "Racing (L2/R2 on keyboard)"), accessory: .disclosure)
+            case 2:
+                cell.configure(title: tr("Тест мыши", "Test Mouse"), subtitle: tr("Проверить движение и кнопки", "Test movement and buttons"), accessory: .disclosure)
+            default: break
+            }
         case .reset:
             cell.configure(title: tr("Сбросить всё", "Reset All"), subtitle: tr("Раскладка, прозрачность, назначения клавиш", "Layout, opacity, key mappings"), accessory: .destructive)
         }
@@ -183,6 +198,12 @@ extension SettingsViewController: UITableViewDelegate {
             tableView.reloadData()
             // Also update the navigation title
             title = tr("Настройки", "Settings")
+        case .mouse:
+            switch indexPath.row {
+            case 1: toggleMouseMode()
+            case 2: openMouseTest()
+            default: break
+            }
         case .reset:
             confirmResetAll()
         default: break
@@ -222,6 +243,21 @@ extension SettingsViewController: UITableViewDelegate {
 
     private func openKeyboardTest() {
         let vc = KeyboardTestViewController()
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .formSheet
+        present(nav, animated: true)
+    }
+
+    private func toggleMouseMode() {
+        let current = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
+        let newMode: InputManager.MouseMode = current == .shooter ? .racing : .shooter
+        newMode.select()
+        tableView.reloadSections(IndexSet(integer: Section.mouse.rawValue), with: .automatic)
+        showToast(newMode == .shooter ? tr("Режим: Шутер", "Mode: Shooter") : tr("Режим: Гонки", "Mode: Racing"))
+    }
+
+    private func openMouseTest() {
+        let vc = MouseTestViewController()
         let nav = UINavigationController(rootViewController: vc)
         nav.modalPresentationStyle = .formSheet
         present(nav, animated: true)
@@ -588,7 +624,8 @@ private final class LayoutEditorViewController: UIViewController {
     private var removeButton: UIButton?
     private var addControl: UIButton?
 
-    override var prefersStatusBarHidden: Bool { false }
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -774,5 +811,70 @@ private final class LayoutEditorViewController: UIViewController {
             self?.updateAddEnabled()
         })
         present(alert, animated: true)
+    }
+}
+
+// MARK: - Mouse Test
+
+private final class MouseTestViewController: UIViewController {
+    private let label = UILabel()
+    private let inputManager = InputManager.shared
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = tr("Тест мыши", "Mouse Test")
+        view.backgroundColor = Theme.background
+
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: tr("Готово", "Done"),
+            style: .done,
+            target: self,
+            action: #selector(doneTapped)
+        )
+
+        label.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        label.textColor = UIColor(white: 1, alpha: 0.9)
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
+        ])
+
+        Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] _ in
+            self?.updateDisplay()
+        }
+        updateDisplay()
+    }
+
+    @objc private func doneTapped() { dismiss(animated: true) }
+
+    private func updateDisplay() {
+        guard let mouse = inputManager.connectedMouse else {
+            label.text = tr("Мышь не подключена", "No mouse connected")
+            return
+        }
+        var lines = ["\(mouse.vendorName ?? "Unknown")", ""]
+        let mode = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
+        lines += [
+            "Режим: \(mode == .shooter ? "Shooter" : "Racing")",
+            "",
+            "Правый стик (RX,RY): \(inputManager.mouseInput.rx), \(inputManager.mouseInput.ry)",
+            "L2: \(inputManager.mouseInput.l2)  R2: \(inputManager.mouseInput.r2)",
+            "Кнопки: \(String(inputManager.mouseInput.buttons, radix: 16))",
+        ]
+        if let mi = mouse.mouseInput {
+            lines += [
+                "",
+                "Delta: \(mi.deltaX?.description ?? "?"), \(mi.deltaY?.description ?? "?")",
+                "L: \(mi.leftButton?.isPressed == true ? "●" : "○")",
+                "R: \(mi.rightButton?.isPressed == true ? "●" : "○")",
+                "M: \(mi.middleButton?.isPressed == true ? "●" : "○")",
+            ]
+        }
+        label.text = lines.joined(separator: "\n")
     }
 }

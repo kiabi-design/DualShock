@@ -17,10 +17,12 @@ final class InputManager {
         }
     }
     private(set) var connectedKeyboard: GCKeyboard?
+    private(set) var connectedMouse: GCMouse?
 
     // Callbacks
     var onGamepadStateChange: ((GCController?) -> Void)?
     var onKeyboardStateChange: ((GCKeyboard?) -> Void)?
+    var onMouseStateChange: ((GCMouse?) -> Void)?
     var onMergedInput: ((PadState) -> Void)?
 
     // Touch input (from ControllerView)
@@ -32,6 +34,27 @@ final class InputManager {
     // Keyboard input
     private var keyboardInput = PadState()
 
+    // Mouse input
+    private var mouseInput = PadState()
+
+    // Mouse mode: shooter (mouse = right stick + L2/R2) or racing (mouse = right stick only)
+    enum MouseMode: String { case shooter, racing
+        var title: String {
+            switch self {
+            case .shooter: return "Shooter"
+            case .racing: return "Racing"
+            }
+        }
+        func select() { UserDefaults.standard.set(rawValue, forKey: "mouseMode") }
+    }
+    private var mouseMode: MouseMode {
+        get {
+            let raw = UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter"
+            return MouseMode(rawValue: raw) ?? .shooter
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "mouseMode") }
+    }
+
     // Key mapping: KeyCode -> Kind
     // KeyCode is a string like "KeyW", "ArrowUp", "Space", etc.
     private var keyMapping: [String: Kind] = [:]
@@ -39,6 +62,7 @@ final class InputManager {
     private init() {
         setupGameControllerObservers()
         setupKeyboardObservers()
+        setupMouseObservers()
         loadKeyMapping()
         if keyMapping.isEmpty { setupDefaultKeyMapping() }
     }
@@ -226,6 +250,132 @@ final class InputManager {
     private func clearKeyboardInputs(_ keyboard: GCKeyboard) {
         keyboard.keyboardInput?.keyChangedHandler = nil
         keyboardInput = PadState()
+        mergeAndEmit()
+    }
+
+    // MARK: - Mouse
+
+    private func setupMouseObservers() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(mouseDidConnect(_:)),
+            name: .GCMouseDidConnect,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(mouseDidDisconnect(_:)),
+            name: .GCMouseDidDisconnect,
+            object: nil
+        )
+
+        // Check for already connected mice
+        for controller in GCController.controllers() {
+            if let mouse = controller as? GCMouse {
+                mouseDidConnect(Notification(name: .GCMouseDidConnect, object: mouse))
+            }
+        }
+    }
+
+    @objc private func mouseDidConnect(_ notification: Notification) {
+        guard let mouse = notification.object as? GCMouse else { return }
+        print("[InputManager] Mouse connected")
+
+        connectedMouse = mouse
+        setupMouseInputs(mouse)
+        onMouseStateChange?(mouse)
+    }
+
+    @objc private func mouseDidDisconnect(_ notification: Notification) {
+        guard let mouse = notification.object as? GCMouse else { return }
+        print("[InputManager] Mouse disconnected")
+
+        if connectedMouse === mouse {
+            clearMouseInputs(mouse)
+            connectedMouse = nil
+            onMouseStateChange?(nil)
+        }
+    }
+
+    private func setupMouseInputs(_ mouse: GCMouse) {
+        // Mouse movement -> right stick
+        mouse.mouseInput?.mouseMovedHandler = { [weak self] _, deltaX, deltaY in
+            self?.processMouseMove(deltaX: deltaX, deltaY: deltaY)
+        }
+
+        // Mouse buttons
+        mouse.mouseInput?.leftButton?.valueChangedHandler = { [weak self] _, value, pressed in
+            self?.processMouseButton(.left, pressed: pressed)
+        }
+        mouse.mouseInput?.rightButton?.valueChangedHandler = { [weak self] _, value, pressed in
+            self?.processMouseButton(.right, pressed: pressed)
+        }
+        mouse.mouseInput?.middleButton?.valueChangedHandler = { [weak self] _, value, pressed in
+            self?.processMouseButton(.middle, pressed: pressed)
+        }
+
+        // Scroll wheel
+        mouse.mouseInput?.scroll?.valueChangedHandler = { [weak self] _, xValue, yValue in
+            self?.processMouseScroll(xValue: xValue, yValue: yValue)
+        }
+    }
+
+    private func clearMouseInputs(_ mouse: GCMouse) {
+        mouse.mouseInput?.mouseMovedHandler = nil
+        mouse.mouseInput?.leftButton?.valueChangedHandler = nil
+        mouse.mouseInput?.rightButton?.valueChangedHandler = nil
+        mouse.mouseInput?.middleButton?.valueChangedHandler = nil
+        mouse.mouseInput?.scroll?.valueChangedHandler = nil
+        mouseInput = PadState()
+        mergeAndEmit()
+    }
+
+    private func processMouseMove(deltaX: Double, deltaY: Double) {
+        // Accumulate mouse movement for right stick
+        // Scale factor to make it feel right (adjust as needed)
+        let scale: Double = 0.015
+        let dx = Int(deltaX * scale * 127)
+        let dy = Int(deltaY * scale * 127)
+
+        // Clamp to -127..127 range around center 128
+        mouseInput.rx = clamp255(128 + dx)
+        mouseInput.ry = clamp255(128 + dy)
+
+        // In racing mode, also apply to left stick Y for steering? No, just right stick.
+        // For shooter mode, right stick = aim
+        mergeAndEmit()
+    }
+
+    private func processMouseButton(_ button: GCMouseButton, pressed: Bool) {
+        switch (mouseMode, button) {
+        case (.shooter, .left):
+            // Left click = R2 (shoot)
+            if pressed { mouseInput.buttons |= Kind.r2.bit; mouseInput.r2 = 255 }
+            else { mouseInput.buttons &= ~Kind.r2.bit; mouseInput.r2 = 0 }
+        case (.shooter, .right):
+            // Right click = L2 (aim/ADS)
+            if pressed { mouseInput.buttons |= Kind.l2.bit; mouseInput.l2 = 255 }
+            else { mouseInput.buttons &= ~Kind.l2.bit; mouseInput.l2 = 0 }
+        case (.shooter, .middle):
+            // Middle click = optional (e.g., touchpad/click)
+            if pressed { mouseInput.buttons |= Kind.touchpad.bit }
+            else { mouseInput.buttons &= ~Kind.touchpad.bit }
+        case (.racing, _):
+            // In racing mode, mouse buttons don't control L2/R2 (those are on keyboard)
+            break
+        }
+        mergeAndEmit()
+    }
+
+    private func processMouseScroll(xValue: Double, yValue: Double) {
+        // Scroll wheel for weapon switching or other actions
+        if yValue > 0 { mouseInput.buttons |= Kind.r1.bit }
+        else if yValue < 0 { mouseInput.buttons |= Kind.l1.bit }
+        // Note: this is momentary, would need a timer to clear
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.mouseInput.buttons &= ~(Kind.r1.bit | Kind.l1.bit)
+            self?.mergeAndEmit()
+        }
         mergeAndEmit()
     }
 
@@ -451,6 +601,15 @@ final class InputManager {
         merged.buttons |= keyboardInput.buttons
         merged.l2 = max(merged.l2, keyboardInput.l2)
         merged.r2 = max(merged.r2, keyboardInput.r2)
+
+        // Merge mouse: OR buttons, take analog (right stick)
+        merged.buttons |= mouseInput.buttons
+        if mouseInput.rx != 128 || mouseInput.ry != 128 {
+            merged.rx = mouseInput.rx
+            merged.ry = mouseInput.ry
+        }
+        merged.l2 = max(merged.l2, mouseInput.l2)
+        merged.r2 = max(merged.r2, mouseInput.r2)
 
         onMergedInput?(merged)
     }
