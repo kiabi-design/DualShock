@@ -134,6 +134,9 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 5)
         request.httpMethod = "GET"
+        // Control4Free requires Host header to be a literal IPv4 address without port (per protocol.md)
+        let ip = host.split(separator: ":").first.map(String.init) ?? host
+        request.setValue(ip, forHTTPHeaderField: "Host")
         session.dataTask(with: request) { data, response, error in
             DispatchQueue.main.async {
                 if let error = error {
@@ -248,6 +251,9 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
         request.httpMethod = "POST"
         request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        // Control4Free requires Host header to be a literal IPv4 address without port (per protocol.md)
+        let ip = host.split(separator: ":").first.map(String.init) ?? host
+        request.setValue(ip, forHTTPHeaderField: "Host")
         request.httpBody = offer.data(using: .utf8)
         session.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
