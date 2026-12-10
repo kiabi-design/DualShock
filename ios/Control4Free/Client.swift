@@ -125,6 +125,42 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         }
     }
 
+    /// Test if the PS4's HTTP server is reachable and responding.
+    /// Calls completion with (true, versionString) on success, (false, errorMessage) on failure.
+    func testConnection(host: String, completion: @escaping (Bool, String) -> Void) {
+        guard let url = URL(string: "http://\(host)/") else {
+            completion(false, "Invalid URL")
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 5)
+        request.httpMethod = "GET"
+        session.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error = error {
+                    completion(false, "Сеть: \(error.localizedDescription)")
+                    return
+                }
+                guard let http = response as? HTTPURLResponse else {
+                    completion(false, "Нет HTTP-ответа")
+                    return
+                }
+                if http.statusCode == 200, let data = data, let text = String(data: data, encoding: .utf8) {
+                    // Try to extract version from the HTML page
+                    var version = "OK"
+                    if let range = text.range(of: "Control4Free") {
+                        let after = text[range.upperBound...]
+                        if let vRange = after.range(of: #"[\d.]{3,}"#, options: .regularExpression) {
+                            version = "v" + String(after[vRange])
+                        }
+                    }
+                    completion(true, "PS4 доступна (\(version))")
+                } else {
+                    completion(false, "PS4 ответила кодом \(http.statusCode)")
+                }
+            }
+        }.resume()
+    }
+
     /// Latest controller state from the screen. Button changes go out immediately, analog changes at up to ~120 Hz.
     func setInput(_ state: PadState) {
         let buttonsChanged = state.buttons != desired.buttons
@@ -237,6 +273,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         switch code {
         case 503: return tr("Служба на PS4 занята или недоступна (503)", "The PS4 service is busy or unavailable (503)")
         case 403: return tr("PS4 отклонила подключение (403)", "The PS4 refused the connection (403)")
+        case 404: return tr("Эндпоинт /rtc не найден (404). Убедитесь, что Control4Free запущен на PS4 (в GoldHEN) и это актуальная версия с поддержкой WebRTC.", "Endpoint /rtc not found (404). Make sure Control4Free is running on PS4 (in GoldHEN) and it's a recent version with WebRTC support.")
         default: return tr("PS4 ответила кодом \(code)", "The PS4 answered with code \(code)")
         }
     }

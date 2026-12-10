@@ -12,6 +12,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
     private let connectButton = UIButton(type: .system)
     private let findButton = UIButton(type: .system)
     private let scanQRButton = UIButton(type: .system)
+    private let testButton = UIButton(type: .system)
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let settingsButton = UIButton(type: .system)
     private let previewButton = UIButton(type: .system)
@@ -133,6 +134,11 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
         scanQRButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
         scanQRButton.addTarget(self, action: #selector(scanQRTapped), for: .touchUpInside)
 
+        testButton.setTitle(tr("Проверить соединение", "Test Connection") + " 🔍", for: .normal)
+        Theme.style(testButton, filled: false)
+        testButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        testButton.addTarget(self, action: #selector(testTapped), for: .touchUpInside)
+
         statusLabel.font = .systemFont(ofSize: 14)
         statusLabel.textColor = Theme.warning
         statusLabel.numberOfLines = 0
@@ -141,7 +147,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
         spinner.color = .white
         spinner.hidesWhenStopped = true
 
-        let stack = UIStackView(arrangedSubviews: [title, hint, hostField, connectButton, findButton, scanQRButton, spinner, statusLabel])
+        let stack = UIStackView(arrangedSubviews: [title, hint, hostField, connectButton, findButton, scanQRButton, testButton, spinner, statusLabel])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -312,6 +318,28 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
         let port = parts.count == 2 ? parts[1] : String(Discovery.port)
         guard let number = Int(port), number > 0, number < 65536 else { return nil }
         return "\(parts[0]):\(number)"
+    }
+
+    @objc private func testTapped() {
+        view.endEditing(true)
+        guard let host = normalize(hostField.text ?? ""), !host.isEmpty else {
+            statusLabel.textColor = Theme.warning
+            statusLabel.text = tr("Введите IP-адрес PS4", "Enter PS4 IP address")
+            return
+        }
+        statusLabel.textColor = UIColor(white: 1, alpha: 0.8)
+        statusLabel.text = tr("Проверяю соединение…", "Testing connection…")
+        testButton.isEnabled = false
+        app.client.testConnection(host: host) { [weak self] success, message in
+            guard let self = self else { return }
+            self.testButton.isEnabled = true
+            self.statusLabel.textColor = success ? UIColor.systemGreen : Theme.warning
+            self.statusLabel.text = message
+            if success {
+                // Also try to get status via control channel to verify WebRTC works
+                self.statusLabel.text = message + " — " + tr("Попробуйте подключиться", "Try connecting")
+            }
+        }
     }
 
     private func showCameraSettingsAlert() {
