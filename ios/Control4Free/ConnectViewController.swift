@@ -1,19 +1,24 @@
 import UIKit
 import CoreImage
+import AVFoundation
 
 private let hostKey = "ps4host"
 
-final class ConnectViewController: UIViewController, UITextFieldDelegate {
+final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCaptureMetadataOutputObjectsDelegate {
     private unowned let app: AppController
     private let autoConnect: Bool
     private let hostField = UITextField()
     private let statusLabel = UILabel()
     private let connectButton = UIButton(type: .system)
     private let findButton = UIButton(type: .system)
+    private let scanQRButton = UIButton(type: .system)
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let settingsButton = UIButton(type: .system)
     private let previewButton = UIButton(type: .system)
-    private let qrButton = UIButton(type: .system)
+    private let shareQRButton = UIButton(type: .system)
+
+    private var captureSession: AVCaptureSession?
+    private var previewLayer: AVCaptureVideoPreviewLayer?
 
     init(app: AppController, autoConnect: Bool) {
         self.app = app
@@ -36,7 +41,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func build() {
-        // Top bar with Settings, Preview and QR buttons
+        // Top bar with Settings, Preview and Share QR buttons
         let topBar = UIView()
         topBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(topBar)
@@ -76,16 +81,16 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
         previewButton.addTarget(self, action: #selector(previewTapped), for: .touchUpInside)
         topBar.addSubview(previewButton)
 
-        qrButton.setTitle("📷", for: .normal)
-        qrButton.titleLabel?.font = .systemFont(ofSize: 20)
-        qrButton.setTitleColor(.white, for: .normal)
-        qrButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
-        qrButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
-        qrButton.layer.cornerRadius = 10
-        qrButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
-        qrButton.translatesAutoresizingMaskIntoConstraints = false
-        qrButton.addTarget(self, action: #selector(qrTapped), for: .touchUpInside)
-        topBar.addSubview(qrButton)
+        shareQRButton.setTitle("📤", for: .normal)
+        shareQRButton.titleLabel?.font = .systemFont(ofSize: 20)
+        shareQRButton.setTitleColor(.white, for: .normal)
+        shareQRButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
+        shareQRButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        shareQRButton.layer.cornerRadius = 10
+        shareQRButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        shareQRButton.translatesAutoresizingMaskIntoConstraints = false
+        shareQRButton.addTarget(self, action: #selector(shareQRTapped), for: .touchUpInside)
+        topBar.addSubview(shareQRButton)
 
         let title = UILabel()
         title.text = "Control4Free"
@@ -123,6 +128,11 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
         findButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
         findButton.addTarget(self, action: #selector(findTapped), for: .touchUpInside)
 
+        scanQRButton.setTitle(tr("Сканировать QR-код на PS4", "Scan QR code on PS4") + " 📷", for: .normal)
+        Theme.style(scanQRButton, filled: true)
+        scanQRButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        scanQRButton.addTarget(self, action: #selector(scanQRTapped), for: .touchUpInside)
+
         statusLabel.font = .systemFont(ofSize: 14)
         statusLabel.textColor = Theme.warning
         statusLabel.numberOfLines = 0
@@ -131,7 +141,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
         spinner.color = .white
         spinner.hidesWhenStopped = true
 
-        let stack = UIStackView(arrangedSubviews: [title, hint, hostField, connectButton, findButton, spinner, statusLabel])
+        let stack = UIStackView(arrangedSubviews: [title, hint, hostField, connectButton, findButton, scanQRButton, spinner, statusLabel])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -160,11 +170,11 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
             settingsButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 12),
             settingsButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
-            previewButton.trailingAnchor.constraint(equalTo: qrButton.leadingAnchor, constant: -8),
+            previewButton.trailingAnchor.constraint(equalTo: shareQRButton.leadingAnchor, constant: -8),
             previewButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
-            qrButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
-            qrButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            shareQRButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            shareQRButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
             // Scroll view
             scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
@@ -199,7 +209,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
         app.swap(to: vc)
     }
 
-    @objc private func qrTapped() {
+    @objc private func shareQRTapped() {
         guard let host = hostField.text, !host.isEmpty else {
             statusLabel.textColor = Theme.warning
             statusLabel.text = tr("Сначала введите IP-адрес PS4", "Enter PS4 IP address first")
@@ -233,6 +243,89 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
             alert.view.heightAnchor.constraint(greaterThanOrEqualToConstant: 300),
         ])
         alert.addAction(UIAlertAction(title: tr("Готово", "Done"), style: .default))
+        present(alert, animated: true)
+    }
+
+    @objc private func scanQRTapped() {
+        checkCameraPermissionAndScan()
+    }
+
+    private func checkCameraPermissionAndScan() {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        switch status {
+        case .authorized:
+            startQRScanner()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                DispatchQueue.main.async {
+                    if granted { self?.startQRScanner() }
+                    else {
+                        self?.statusLabel.textColor = Theme.warning
+                        self?.statusLabel.text = tr("Доступ к камере нужен для сканирования QR-кода", "Camera access is required to scan QR code")
+                    }
+                }
+            }
+        case .denied, .restricted:
+            showCameraSettingsAlert()
+        @unknown default:
+            break
+        }
+    }
+
+    private func startQRScanner() {
+        let scannerVC = QRScannerViewController()
+        scannerVC.onResult = { [weak self] result in
+            guard let self = self else { return }
+            self.handleScannedQRCode(result)
+        }
+        let nav = UINavigationController(rootViewController: scannerVC)
+        nav.modalPresentationStyle = .fullScreen
+        present(nav, animated: true)
+    }
+
+    private func handleScannedQRCode(_ string: String) {
+        // The QR code contains a URL like "http://192.168.1.20:4264/"
+        // Extract the host from it
+        if let host = extractHostFromQRString(string) {
+            hostField.text = host
+            connect(to: host)
+        } else {
+            statusLabel.textColor = Theme.warning
+            statusLabel.text = tr("QR-код не содержит адрес PS4", "QR code doesn't contain a PS4 address")
+        }
+    }
+
+    private func extractHostFromQRString(_ string: String) -> String? {
+        var text = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["http://", "https://"] where text.lowercased().hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count))
+        }
+        if let slash = text.firstIndex(of: "/") { text = String(text[..<slash]) }
+        // Validate it's an IP:port format
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map { String($0) }
+        guard parts.count >= 1, parts.count <= 2 else { return nil }
+        let octets = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+        guard octets.count == 4 else { return nil }
+        for octet in octets {
+            guard octet.count <= 3, let n = Int(octet), n >= 0, n <= 255 else { return nil }
+        }
+        let port = parts.count == 2 ? parts[1] : String(Discovery.port)
+        guard let number = Int(port), number > 0, number < 65536 else { return nil }
+        return "\(parts[0]):\(number)"
+    }
+
+    private func showCameraSettingsAlert() {
+        let alert = UIAlertController(
+            title: tr("Нет доступа к камере", "No Camera Access"),
+            message: tr("Разрешите доступ к камере в Настройках, чтобы сканировать QR-код", "Allow camera access in Settings to scan QR codes"),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: tr("Открыть настройки", "Open Settings"), style: .default) { _ in
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        })
+        alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
         present(alert, animated: true)
     }
 
@@ -314,5 +407,158 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
             }
         }
         app.client.connect(host: host)
+    }
+}
+
+/// Full-screen QR code scanner using AVFoundation
+final class QRScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    var onResult: ((String) -> Void)?
+    private var captureSession: AVCaptureSession?
+    private var previewLayer: AVCaptureVideoPreviewLayer?
+    private let closeButton = UIButton(type: .system)
+    private let torchButton = UIButton(type: .system)
+    private var isTorchOn = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        setupCamera()
+        setupUI()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        startSession()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stopSession()
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+
+    private func setupCamera() {
+        captureSession = AVCaptureSession()
+        guard let session = captureSession else { return }
+
+        guard let device = AVCaptureDevice.default(for: .video),
+              let input = try? AVCaptureDeviceInput(device: device) else {
+            return
+        }
+
+        if session.canAddInput(input) { session.addInput(input) }
+
+        let output = AVCaptureMetadataOutput()
+        if session.canAddOutput(output) {
+            session.addOutput(output)
+            output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
+            output.metadataObjectTypes = [.qr]
+        }
+
+        previewLayer = AVCaptureVideoPreviewLayer(session: session)
+        previewLayer?.videoGravity = .resizeAspectFill
+        previewLayer?.frame = view.bounds
+        if let layer = previewLayer { view.layer.addSublayer(layer) }
+    }
+
+    private func setupUI() {
+        // Close button
+        closeButton.setTitle(tr("Закрыть", "Close"), for: .normal)
+        closeButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
+        closeButton.setTitleColor(.white, for: .normal)
+        closeButton.backgroundColor = UIColor(white: 0, alpha: 0.5)
+        closeButton.layer.cornerRadius = 12
+        closeButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 24, bottom: 12, right: 24)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        view.addSubview(closeButton)
+
+        // Torch button
+        torchButton.setTitle("🔦", for: .normal)
+        torchButton.titleLabel?.font = .systemFont(ofSize: 24)
+        torchButton.backgroundColor = UIColor(white: 0, alpha: 0.5)
+        torchButton.layer.cornerRadius = 12
+        torchButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 16, bottom: 8, right: 16)
+        torchButton.translatesAutoresizingMaskIntoConstraints = false
+        torchButton.addTarget(self, action: #selector(torchTapped), for: .touchUpInside)
+        view.addSubview(torchButton)
+
+        // Scanning area indicator
+        let scanArea = UIView()
+        scanArea.translatesAutoresizingMaskIntoConstraints = false
+        scanArea.layer.borderColor = UIColor.systemGreen.cgColor
+        scanArea.layer.borderWidth = 2
+        scanArea.layer.cornerRadius = 12
+        scanArea.backgroundColor = .clear
+        view.addSubview(scanArea)
+
+        let hintLabel = UILabel()
+        hintLabel.text = tr("Наведите камеру на QR-код на экране PS4", "Point camera at QR code on PS4 screen")
+        hintLabel.font = .systemFont(ofSize: 15, weight: .medium)
+        hintLabel.textColor = .white
+        hintLabel.textAlignment = .center
+        hintLabel.numberOfLines = 0
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(hintLabel)
+
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            closeButton.topAnchor.constraint(equalTo: guide.topAnchor, constant: 16),
+            closeButton.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
+
+            torchButton.topAnchor.constraint(equalTo: guide.topAnchor, constant: 16),
+            torchButton.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 16),
+
+            scanArea.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            scanArea.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            scanArea.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.7),
+            scanArea.heightAnchor.constraint(equalTo: scanArea.widthAnchor),
+
+            hintLabel.topAnchor.constraint(equalTo: scanArea.bottomAnchor, constant: 24),
+            hintLabel.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 32),
+            hintLabel.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -32),
+        ])
+    }
+
+    private func startSession() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.captureSession?.startRunning()
+        }
+    }
+
+    private func stopSession() {
+        captureSession?.stopRunning()
+    }
+
+    @objc private func closeTapped() {
+        dismiss(animated: true)
+    }
+
+    @objc private func torchTapped() {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
+        do {
+            try device.lockForConfiguration()
+            isTorchOn.toggle()
+            device.torchMode = isTorchOn ? .on : .off
+            device.unlockForConfiguration()
+        } catch {
+            // Ignore torch errors
+        }
+    }
+
+    // MARK: - AVCaptureMetadataOutputObjectsDelegate
+
+    func metadataOutput(_ output: AVCaptureMetadataOutput,
+                        didOutput metadataObjects: [AVMetadataObject],
+                        from connection: AVCaptureConnection) {
+        guard let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+              object.type == .qr,
+              let string = object.stringValue else { return }
+
+        // Stop scanning after first successful read
+        stopSession()
+        onResult?(string)
+        dismiss(animated: true)
     }
 }

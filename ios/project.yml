@@ -55,6 +55,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: Нужен доступ к локальной сети, чтобы подключиться к вашей PS4. / Local network access is needed to reach your PS4.
+        NSCameraUsageDescription: Камера нужна для сканирования QR-кода с экрана PS4. / Camera is needed to scan QR code from PS4 screen.
         ITSAppUsesNonExemptEncryption: false
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
