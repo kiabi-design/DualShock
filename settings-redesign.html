@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Control4Free Settings Redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0d0d0f;
+  --bg-elevated: #16161a;
+  --bg-card: #1c1c21;
+  --fg: #f0f0f3;
+  --fg-muted: #8a8a94;
+  --accent: #00d4aa;
+  --accent-dim: rgba(0, 212, 170, 0.15);
+  --border: #2a2a33;
+  --danger: #ff4d6a;
+  --danger-dim: rgba(255, 77, 106, 0.15);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 4px 24px rgba(0,0,0,0.35);
+  --font-display: 'Space Grotesk', -apple-system, sans-serif;
+  --font-body: 'Inter', -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f7f7f9;
+    --bg-elevated: #ffffff;
+    --bg-card: #f0f0f3;
+    --fg: #1a1a2e;
+    --fg-muted: #6b6b7a;
+    --accent: #00a885;
+    --accent-dim: rgba(0, 168, 133, 0.12);
+    --border: #e0e0e6;
+    --shadow: 0 4px 24px rgba(0,0,0,0.08);
+    color-scheme: light;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0d0f;
+  --bg-elevated: #16161a;
+  --bg-card: #1c1c21;
+  --fg: #f0f0f3;
+  --fg-muted: #8a8a94;
+  --accent: #00d4aa;
+  --accent-dim: rgba(0, 212, 170, 0.15);
+  --border: #2a2a33;
+  --danger: #ff4d6a;
+  --danger-dim: rgba(255, 77, 106, 0.15);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--fg);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; margin: 0; }
+h1 { font-size: 28px; letter-spacing: -0.5px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--fg-muted); font-weight: 500; }
+h3 { font-size: 16px; font-weight: 600; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Layout */
+.page { max-width: 480px; margin: 0 auto; }
+.header { padding: 24px 0 8px; }
+.header h1 { display: flex; align-items: center; gap: 10px; }
+.header h1::before { content: ""; width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent), #00b8d4); border-radius: 8px; flex-shrink: 0; }
+
+.section { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
+.section-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.section-header h2 { margin: 0; }
+
+/* Row */
+.row { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; gap: 16px; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: none; }
+.row-content { flex: 1; min-width: 0; }
+.row-title { font-weight: 500; font-size: 15px; }
+.row-subtitle { font-size: 13px; color: var(--fg-muted); margin-top: 2px; }
+
+/* Toggle Switch */
+.toggle { position: relative; width: 52px; height: 30px; flex-shrink: 0; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-track { position: absolute; inset: 0; background: var(--border); border-radius: 15px; transition: background 0.2s; }
+.toggle-thumb { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; background: white; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+.toggle input:checked + .toggle-track { background: var(--accent); }
+.toggle input:checked + .toggle-track + .toggle-thumb { transform: translateX(22px); }
+.toggle input:focus-visible + .toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Slider */
+.slider-row { padding: 16px 20px 8px; border-bottom: 1px solid var(--border); }
+.slider-row:last-child { padding-bottom: 16px; border-bottom: none; }
+.slider-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.slider-label { font-weight: 500; }
+.slider-value { font-family: var(--font-display); font-weight: 600; color: var(--accent); font-size: 15px; }
+input[type="range"] { width: 100%; -webkit-appearance: none; appearance: none; height: 4px; background: var(--border); border-radius: 2px; outline: none; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.15s; }
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); cursor: pointer; border: none; }
+input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+/* Button */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; border-radius: var(--radius-sm); font-family: var(--font-body); font-weight: 600; font-size: 15px; border: none; cursor: pointer; transition: all 0.15s; }
+.btn-primary { background: var(--accent); color: #0d0d0f; }
+.btn-primary:hover { filter: brightness(1.1); }
+.btn-primary:active { transform: scale(0.98); }
+.btn-secondary { background: var(--bg-card); color: var(--fg); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--border); }
+.btn-danger { background: var(--danger-dim); color: var(--danger); }
+.btn-danger:hover { background: var(--danger); color: white; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-sm { padding: 8px 14px; font-size: 13px; }
+
+/* Divider in section */
+.section-divider { height: 1px; background: var(--border); margin: 0 20px; }
+
+/* Status badge */
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 100px; font-size: 12px; font-weight: 500; }
+.badge-ok { background: var(--accent-dim); color: var(--accent); }
+.badge-warn { background: #fff3cd33; color: #ffc107; }
+.badge-err { background: var(--danger-dim); color: var(--danger); }
+.badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* Footer */
+.footer { padding: 24px 0 40px; text-align: center; color: var(--fg-muted); font-size: 13px; }
+.footer a { color: var(--fg-muted); }
+
+/* Device frame hint */
+.device-hint { text-align: center; padding: 12px 0; color: var(--fg-muted); font-size: 12px; }
+.device-hint kbd { background: var(--bg-card); border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; font-family: var(--font-body); font-size: 11px; }
+
+/* Responsive */
+@media (max-width: 420px) {
+  .header h1 { font-size: 24px; }
+  .row { padding: 14px 16px; }
+  .slider-row { padding: 14px 16px 6px; }
+  .section-header { padding: 14px 16px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <h1>Control4Free <span style="font-size:12px;color:var(--fg-muted);font-weight:400;">Settings</span></h1>
+  </header>
+
+  <p class="device-hint">Макет для iPhone · <kbd>Cmd+R</kbd> перезагрузить · тема: <span id="theme-label">auto</span></p>
+
+  <!-- Connection Status -->
+  <section class="section" style="margin-bottom: 20px;">
+    <div class="section-header">
+      <h2>Статус подключения</h2>
+      <span class="badge badge-ok"><span class="badge-dot"></span> Подключено</span>
+    </div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">PS4 IP</div>
+        <div class="row-subtitle" id="ps4-ip">192.168.1.42:4264</div>
+      </div>
+      <span class="badge badge-ok">RTT 12 ms</span>
+    </div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Контроллер</div>
+        <div class="row-subtitle">Player 1 · Синий</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="alert('Открыть выбор контроллера')">Сменить</button>
+    </div>
+  </section>
+
+  <!-- Gyroscope Steering -->
+  <section class="section">
+    <div class="section-header">
+      <h2>Гироскоп (Steering)</h2>
+      <label class="toggle" title="Вкл/Выкл гироскоп">
+        <input type="checkbox" id="gyro-enabled" checked>
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Чувствительность</span>
+        <span class="slider-value" id="sens-val">1.5x</span>
+      </div>
+      <input type="range" id="sens" min="0.1" max="3" step="0.1" value="1.5" oninput="document.getElementById('sens-val').textContent=this.value+'x'">
+    </div>
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Мёртвая зона</span>
+        <span class="slider-value" id="dead-val">0.08 rad</span>
+      </div>
+      <input type="range" id="dead" min="0" max="0.3" step="0.01" value="0.08" oninput="document.getElementById('dead-val').textContent=parseFloat(this.value).toFixed(2)+' rad'">
+    </div>
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Сглаживание</span>
+        <span class="slider-value" id="smooth-val">0.85</span>
+      </div>
+      <input type="range" id="smooth" min="0" max="0.99" step="0.01" value="0.85" oninput="document.getElementById('smooth-val').textContent=this.value">
+    </div>
+    <div class="row" style="border-bottom:none; padding-top:8px; padding-bottom:16px;">
+      <div class="row-content">
+        <div class="row-title">Калибровка нуля</div>
+        <div class="row-subtitle">Установите телефон ровно и нажмите</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="alert('Ноль откалиброван')">Калибровать</button>
+    </div>
+  </section>
+
+  <!-- Input / Layout -->
+  <section class="section">
+    <div class="section-header"><h2>Управление</h2></div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Макет геймпада</div>
+        <div class="row-subtitle">Классический / Компактный / Пользовательский</div>
+      </div>
+      <button class="btn btn-secondary btn-sm">Настроить</button>
+    </div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Вибрация</div>
+        <div class="row-subtitle">Большой и малый моторы</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" checked>
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+    <div class="row" style="border-bottom:none;">
+      <div class="row-content">
+        <div class="row-title">Световая полоса</div>
+        <div class="row-subtitle">Синхронизировать с игрой</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" checked>
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Network -->
+  <section class="section">
+    <div class="section-header"><h2>Сеть</h2></div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Автоподключение</div>
+        <div class="row-subtitle">Подключаться при запуске к последнему IP</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" checked>
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Локальная сеть</div>
+        <div class="row-subtitle">Доступ к устройствам в Wi-Fi</div>
+      </div>
+      <span class="badge badge-ok">Разрешён</span>
+    </div>
+    <div class="row" style="border-bottom:none;">
+      <div class="row-content">
+        <div class="row-title">UDP порт</div>
+        <div class="row-subtitle">4264 (WebRTC data channel)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Advanced -->
+  <section class="section">
+    <div class="section-header"><h2>Дополнительно</h2></div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Логирование</div>
+        <div class="row-subtitle">Сохранять логи соединения для отладки</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox">
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+    <div class="row">
+      <div class="row-content">
+        <div class="row-title">Версия приложения</div>
+        <div class="row-subtitle">2.0.0 (build 42)</div>
+      </div>
+    </div>
+    <div class="row" style="border-bottom:none;">
+      <div class="row-content">
+        <div class="row-title">Сбросить настройки</div>
+        <div class="row-subtitle">Вернуть все значения по умолчанию</div>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="if(confirm('Сбросить все настройки?')) alert('Сброшено')">Сбросить</button>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>Control4Free — нативный DualShock 4 клиент для iOS</p>
+    <p style="margin-top:8px;"><a href="https://github.com/MoHadiShibli/Control4Free" target="_blank">Исходный код PS4 payload</a> · <a href="https://github.com/kiabi-design/DualShock" target="_blank">iOS клиент</a></p>
+  </footer>
+</div>
+
+<script>
+// Theme toggle for demo
+const themes = ['light', 'dark', 'auto'];
+let themeIdx = 2;
+document.documentElement.dataset.theme = 'dark'; // start dark
+document.getElementById('theme-label').textContent = themes[themeIdx];
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 't' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    themeIdx = (themeIdx + 1) % themes.length;
+    const t = themes[themeIdx];
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.dataset.theme = t;
+    document.getElementById('theme-label').textContent = t;
+  }
+});
+
+// Sync gyro toggle with sliders
+const gyroToggle = document.getElementById('gyro-enabled');
+const sliders = document.querySelectorAll('#sens, #dead, #smooth');
+gyroToggle.addEventListener('change', () => {
+  sliders.forEach(s => s.disabled = !gyroToggle.checked);
+  document.querySelectorAll('.slider-value').forEach(v => v.style.opacity = gyroToggle.checked ? 1 : 0.5);
+});
+</script>
+</body>
+</html>

@@ -45,9 +45,11 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
     }()
 
     private let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
+        let config = URLSessionConfiguration.default
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         config.timeoutIntervalForRequest = 6
+        config.httpCookieAcceptPolicy = .always
+        config.httpShouldSetCookies = true
         return URLSession(configuration: config)
     }()
 
@@ -88,6 +90,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
     func connect(host: String) {
         self.host = host
         everConnected = false
+        didInitialGet = false
         pads = []
         wantedPad = nil
         openPeer()
@@ -96,6 +99,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
     func disconnect() {
         closePeer()
         everConnected = false
+        didInitialGet = false
         wantedPad = nil
         pads = []
         setState(.idle)
@@ -240,7 +244,55 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         }
     }
 
+    /// Tracks whether we've done the initial GET to establish session
+    private var didInitialGet = false
+
     private func post(offer: String, id: Int, pc: RTCPeerConnection) {
+        guard let url = URL(string: "http://\(host)/rtc") else {
+            fail(id, "URL")
+            return
+        }
+
+        // If we haven't done the initial GET yet, do it first to establish cookies/session like a browser
+        if !didInitialGet {
+            didInitialGet = true
+            doInitialGetThenPost(offer: offer, id: id, pc: pc)
+            return
+        }
+
+        sendPostRequest(offer: offer, id: id, pc: pc)
+    }
+
+    private func doInitialGetThenPost(offer: String, id: Int, pc: RTCPeerConnection) {
+        guard let getUrl = URL(string: "http://\(host)/") else {
+            fail(id, "URL")
+            return
+        }
+        var getRequest = URLRequest(url: getUrl, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
+        getRequest.httpMethod = "GET"
+        // Browser-like headers for initial page load
+        getRequest.setValue("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        getRequest.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        getRequest.setValue("keep-alive", forHTTPHeaderField: "Connection")
+        getRequest.setValue("upgrade-insecure-requests", forHTTPHeaderField: "Sec-Fetch-Dest")
+        getRequest.setValue("navigate", forHTTPHeaderField: "Sec-Fetch-Mode")
+        getRequest.setValue("none", forHTTPHeaderField: "Sec-Fetch-Site")
+        getRequest.setValue("?1", forHTTPHeaderField: "Sec-Fetch-User")
+
+        session.dataTask(with: getRequest) { [weak self] _, _, error in
+            DispatchQueue.main.async {
+                guard let self = self, id == self.serial else { return }
+                if let error = error {
+                    self.fail(id, error.localizedDescription)
+                    return
+                }
+                // Initial GET done, now send the POST with SDP offer
+                self.sendPostRequest(offer: offer, id: id, pc: pc)
+            }
+        }.resume()
+    }
+
+    private func sendPostRequest(offer: String, id: Int, pc: RTCPeerConnection) {
         guard let url = URL(string: "http://\(host)/rtc") else {
             fail(id, "URL")
             return
@@ -249,15 +301,20 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         request.httpMethod = "POST"
         let bodyData = offer.data(using: .utf8) ?? Data()
         request.httpBody = bodyData
-        request.setValue("text/plain; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        // Use application/sdp as Content-Type like browsers do for SDP
+        request.setValue("application/sdp", forHTTPHeaderField: "Content-Type")
         request.setValue("\(bodyData.count)", forHTTPHeaderField: "Content-Length")
-        // Mimic browser exactly: Origin, Referer, User-Agent, Accept
+        // Full browser-like headers
         let origin = "http://\(host)"
         request.setValue(origin, forHTTPHeaderField: "Origin")
         request.setValue(origin + "/", forHTTPHeaderField: "Referer")
-        request.setValue("Control4Free-iOS/2.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         request.setValue("*/*", forHTTPHeaderField: "Accept")
         request.setValue("keep-alive", forHTTPHeaderField: "Connection")
+        request.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
+        request.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
+        request.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
+
         session.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self = self, id == self.serial else { return }
@@ -292,6 +349,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         guard id == serial else { return }
         closePeer()
         if everConnected {
+            didInitialGet = false // Re-establish session on reconnect
             setState(.reconnecting)
             let token = serial
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
