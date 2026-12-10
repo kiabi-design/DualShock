@@ -14,6 +14,7 @@ final class ControllerViewController: UIViewController {
     private let editBar = UIView()
     private let nameLabel = UILabel()
     private let slider = UISlider()
+    private let opacitySlider = UISlider()
     private var barTop: NSLayoutConstraint!
     private var barBottom: NSLayoutConstraint!
 
@@ -215,7 +216,20 @@ final class ControllerViewController: UIViewController {
         slider.addTarget(self, action: #selector(sliderDone), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
 
-        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, remove])
+        // Opacity slider
+        let opacityLabel = UILabel()
+        opacityLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        opacityLabel.textColor = UIColor(white: 1, alpha: 0.85)
+        opacityLabel.text = tr("Прозрачность", "Opacity")
+        opacityLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        opacitySlider.minimumValue = 0
+        opacitySlider.maximumValue = 1
+        opacitySlider.value = Float(ControllerView.globalOpacity)
+        opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
+        opacitySlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+
+        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, opacityLabel, opacitySlider, remove])
         row.axis = .horizontal
         row.spacing = 8
         row.alignment = .center
@@ -283,6 +297,10 @@ final class ControllerViewController: UIViewController {
     }
 
     @objc private func sliderDone() { pad.commitLayout() }
+
+    @objc private func opacityChanged() {
+        pad.setGlobalOpacity(CGFloat(opacitySlider.value))
+    }
 
     @objc private func removeTapped() {
         pad.hideSelected()

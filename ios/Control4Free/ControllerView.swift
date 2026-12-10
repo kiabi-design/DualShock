@@ -42,12 +42,20 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    private static let opacityKey = "buttonOpacity"
+
+    static var globalOpacity: CGFloat {
+        get { CGFloat(UserDefaults.standard.float(forKey: opacityKey) == 0 ? 1 : UserDefaults.standard.float(forKey: opacityKey)) }
+        set { UserDefaults.standard.set(Float(newValue), forKey: opacityKey) }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
         for kind in order {
             let v = ElementView(kind: kind)
+            v.opacity = ControllerView.globalOpacity
             elements[kind] = v
             addSubview(v)
         }
@@ -61,6 +69,12 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
             addGestureRecognizer(g)
             editGestures.append(g)
         }
+    }
+
+    func setGlobalOpacity(_ value: CGFloat) {
+        let clamped = min(max(value, 0), 1)
+        ControllerView.globalOpacity = clamped
+        elements.values.forEach { $0.opacity = clamped }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

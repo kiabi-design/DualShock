@@ -7,6 +7,7 @@ final class SettingsViewController: UIViewController {
     private let editBar = UIView()
     private let nameLabel = UILabel()
     private let slider = UISlider()
+    private let opacitySlider = UISlider()
     private var barTop: NSLayoutConstraint!
     private var barBottom: NSLayoutConstraint!
     private var removeButton: UIButton?
@@ -26,7 +27,17 @@ final class SettingsViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Theme.background
 
-        // Back button
+        // Controller view (add FIRST so it's at the bottom)
+        pad.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pad)
+        NSLayoutConstraint.activate([
+            pad.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pad.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pad.topAnchor.constraint(equalTo: view.topAnchor),
+            pad.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+
+        // Back button (add AFTER pad so it's on top)
         let backButton = UIButton(type: .system)
         backButton.setTitle("← " + tr("Назад", "Back"), for: .normal)
         backButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
@@ -53,16 +64,6 @@ final class SettingsViewController: UIViewController {
         NSLayoutConstraint.activate([
             title.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             title.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-        ])
-
-        // Controller view
-        pad.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(pad)
-        NSLayoutConstraint.activate([
-            pad.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pad.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pad.topAnchor.constraint(equalTo: view.topAnchor),
-            pad.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
 
         buildEditBar()
@@ -118,7 +119,22 @@ final class SettingsViewController: UIViewController {
         slider.addTarget(self, action: #selector(sliderDone), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
 
-        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, remove])
+        // Opacity slider
+        let opacityLabel = UILabel()
+        opacityLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        opacityLabel.textColor = UIColor(white: 1, alpha: 0.85)
+        opacityLabel.text = tr("Прозрачность", "Opacity")
+        opacityLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        let opacitySlider = UISlider()
+        opacitySlider.minimumValue = 0
+        opacitySlider.maximumValue = 1
+        opacitySlider.value = Float(ControllerView.globalOpacity)
+        opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
+        opacitySlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+        self.opacitySlider = opacitySlider
+
+        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, opacityLabel, opacitySlider, remove])
         row.axis = .horizontal
         row.spacing = 8
         row.alignment = .center
@@ -180,6 +196,10 @@ final class SettingsViewController: UIViewController {
 
     @objc private func sliderChanged() { pad.setSelectedScale(CGFloat(slider.value)) }
     @objc private func sliderDone() { pad.commitLayout() }
+
+    @objc private func opacityChanged() {
+        pad.setGlobalOpacity(CGFloat(opacitySlider.value))
+    }
 
     @objc private func removeTapped() {
         pad.hideSelected()

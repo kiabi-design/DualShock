@@ -21,7 +21,17 @@ final class GamepadPreviewViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Theme.background
 
-        // Back button
+        // Controller view (add FIRST so it's at the bottom)
+        pad.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pad)
+        NSLayoutConstraint.activate([
+            pad.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pad.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pad.topAnchor.constraint(equalTo: view.topAnchor),
+            pad.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+
+        // Back button (add AFTER pad so it's on top)
         let backButton = UIButton(type: .system)
         backButton.setTitle("← " + tr("Назад", "Back"), for: .normal)
         backButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
@@ -48,16 +58,6 @@ final class GamepadPreviewViewController: UIViewController {
         NSLayoutConstraint.activate([
             title.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             title.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-        ])
-
-        // Controller view
-        pad.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(pad)
-        NSLayoutConstraint.activate([
-            pad.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pad.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pad.topAnchor.constraint(equalTo: view.topAnchor),
-            pad.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
 
         // Hint label at bottom

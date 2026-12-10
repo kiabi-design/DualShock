@@ -8,6 +8,7 @@ final class ElementView: UIView {
     var fingers: [CGPoint] = [] { didSet { setNeedsDisplay() } }
     var highlighted = false { didSet { setNeedsDisplay() } }
     var editing = false { didSet { setNeedsDisplay() } }
+    var opacity: CGFloat = 1 { didSet { if opacity != oldValue { setNeedsDisplay() } } }
 
     init(kind: Kind) {
         self.kind = kind
@@ -21,14 +22,15 @@ final class ElementView: UIView {
 
     override func draw(_ rect: CGRect) {
         let b = bounds.insetBy(dx: 2, dy: 2)
-        let fill = UIColor(white: 1, alpha: pressed ? 0.42 : 0.10)
-        let stroke = UIColor(white: 1, alpha: 0.7)
+        let o = opacity
+        let fill = UIColor(white: 1, alpha: (pressed ? 0.42 : 0.10) * o)
+        let stroke = UIColor(white: 1, alpha: 0.7 * o)
         switch kind {
-        case .leftStick, .rightStick: drawStick(b, stroke)
-        case .touchpad: drawTouchpad(b, fill, stroke)
-        case .triangle, .circle, .cross, .square: drawFace(b, fill, stroke)
-        case .up, .right, .down, .left: drawDirection(b, fill, stroke)
-        default: drawLabelled(b, fill, stroke)
+        case .leftStick, .rightStick: drawStick(b, stroke, o)
+        case .touchpad: drawTouchpad(b, fill, stroke, o)
+        case .triangle, .circle, .cross, .square: drawFace(b, fill, stroke, o)
+        case .up, .right, .down, .left: drawDirection(b, fill, stroke, o)
+        default: drawLabelled(b, fill, stroke, o)
         }
         if highlighted {
             outline(UIColor.yellow, width: 3, dashed: false)
@@ -51,21 +53,21 @@ final class ElementView: UIView {
                             startAngle: 0, endAngle: .pi * 2, clockwise: true)
     }
 
-    private func drawText(_ s: String, size: CGFloat) {
+    private func drawText(_ s: String, size: CGFloat, alpha: CGFloat) {
         guard !s.isEmpty else { return }
         let attrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: size, weight: .semibold),
-            .foregroundColor: UIColor(white: 1, alpha: 0.9),
+            .foregroundColor: UIColor(white: 1, alpha: 0.9 * alpha),
         ]
         let text = s as NSString
         let sz = text.size(withAttributes: attrs)
         text.draw(at: CGPoint(x: bounds.midX - sz.width / 2, y: bounds.midY - sz.height / 2), withAttributes: attrs)
     }
 
-    private func drawStick(_ b: CGRect, _ stroke: UIColor) {
+    private func drawStick(_ b: CGRect, _ stroke: UIColor, _ o: CGFloat) {
         let r = min(b.width, b.height) / 2
         let outer = circle(b)
-        UIColor(white: 1, alpha: 0.06).setFill()
+        UIColor(white: 1, alpha: 0.06 * o).setFill()
         outer.fill()
         stroke.setStroke()
         outer.lineWidth = 2
@@ -74,30 +76,30 @@ final class ElementView: UIView {
         let travel = r * 0.7
         let c = CGPoint(x: b.midX + stick.x * travel, y: b.midY + stick.y * travel)
         let thumb = UIBezierPath(arcCenter: c, radius: thumbR, startAngle: 0, endAngle: .pi * 2, clockwise: true)
-        UIColor(white: 1, alpha: stick == .zero ? 0.25 : 0.5).setFill()
+        UIColor(white: 1, alpha: (stick == .zero ? 0.25 : 0.5) * o).setFill()
         thumb.fill()
         stroke.setStroke()
         thumb.lineWidth = 2
         thumb.stroke()
     }
 
-    private func drawTouchpad(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor) {
+    private func drawTouchpad(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
         let p = UIBezierPath(roundedRect: b, cornerRadius: 16)
         fill.setFill()
         p.fill()
         stroke.setStroke()
         p.lineWidth = 2
         p.stroke()
-        if fingers.isEmpty { drawText("TOUCHPAD", size: 13) }
+        if fingers.isEmpty { drawText("TOUCHPAD", size: 13, alpha: o) }
         for f in fingers {
             let c = CGPoint(x: b.minX + f.x * b.width, y: b.minY + f.y * b.height)
             let dot = UIBezierPath(arcCenter: c, radius: 16, startAngle: 0, endAngle: .pi * 2, clockwise: true)
-            UIColor(white: 1, alpha: 0.55).setFill()
+            UIColor(white: 1, alpha: 0.55 * o).setFill()
             dot.fill()
         }
     }
 
-    private func drawFace(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor) {
+    private func drawFace(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
         let ring = circle(b)
         fill.setFill()
         ring.fill()
@@ -111,22 +113,22 @@ final class ElementView: UIView {
         let color: UIColor
         switch kind {
         case .triangle:
-            color = UIColor(red: 0.25, green: 0.8, blue: 0.65, alpha: 1)
+            color = UIColor(red: 0.25, green: 0.8, blue: 0.65, alpha: 1 * o)
             glyph.move(to: CGPoint(x: c.x, y: c.y - g))
             glyph.addLine(to: CGPoint(x: c.x + g * 0.95, y: c.y + g * 0.75))
             glyph.addLine(to: CGPoint(x: c.x - g * 0.95, y: c.y + g * 0.75))
             glyph.close()
         case .circle:
-            color = UIColor(red: 0.95, green: 0.35, blue: 0.4, alpha: 1)
+            color = UIColor(red: 0.95, green: 0.35, blue: 0.4, alpha: 1 * o)
             glyph.addArc(withCenter: c, radius: g, startAngle: 0, endAngle: .pi * 2, clockwise: true)
         case .cross:
-            color = UIColor(red: 0.4, green: 0.6, blue: 1, alpha: 1)
+            color = UIColor(red: 0.4, green: 0.6, blue: 1, alpha: 1 * o)
             glyph.move(to: CGPoint(x: c.x - g, y: c.y - g))
             glyph.addLine(to: CGPoint(x: c.x + g, y: c.y + g))
             glyph.move(to: CGPoint(x: c.x + g, y: c.y - g))
             glyph.addLine(to: CGPoint(x: c.x - g, y: c.y + g))
         default:
-            color = UIColor(red: 0.9, green: 0.55, blue: 0.8, alpha: 1)
+            color = UIColor(red: 0.9, green: 0.55, blue: 0.8, alpha: 1 * o)
             glyph.append(UIBezierPath(rect: CGRect(x: c.x - g, y: c.y - g, width: g * 2, height: g * 2)))
         }
         glyph.lineWidth = 3.5
@@ -136,7 +138,7 @@ final class ElementView: UIView {
         glyph.stroke()
     }
 
-    private func drawDirection(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor) {
+    private func drawDirection(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
         let box = UIBezierPath(roundedRect: b, cornerRadius: 12)
         fill.setFill()
         box.fill()
@@ -159,11 +161,11 @@ final class ElementView: UIView {
         }
         arrow.apply(CGAffineTransform(rotationAngle: angle))
         arrow.apply(CGAffineTransform(translationX: b.midX, y: b.midY))
-        UIColor(white: 1, alpha: 0.8).setFill()
+        UIColor(white: 1, alpha: 0.8 * o).setFill()
         arrow.fill()
     }
 
-    private func drawLabelled(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor) {
+    private func drawLabelled(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
         let round = kind == .ps || kind == .l3 || kind == .r3
         let shape = round ? circle(b) : UIBezierPath(roundedRect: b, cornerRadius: 10)
         fill.setFill()
@@ -172,6 +174,6 @@ final class ElementView: UIView {
         shape.lineWidth = 2
         shape.stroke()
         let size = max(10, min(b.width, b.height) * (round ? 0.36 : 0.42))
-        drawText(kind.label, size: size)
+        drawText(kind.label, size: size, alpha: o)
     }
 }
