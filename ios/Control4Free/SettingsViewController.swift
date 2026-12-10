@@ -552,7 +552,7 @@ private final class KeyboardTestViewController: UIViewController {
         case 0x1E: return "Digit1"; case 0x1F: return "Digit2"; case 0x20: return "Digit3";
         case 0x21: return "Digit4"; case 0x22: return "Digit5"; case 0x23: return "Digit6";
         case 0x24: return "Digit6"; case 0x25: return "Digit7"; case 0x26: return "Digit8";
-        case 0x27: return "Digit9"; case 0x28: return "Digit0";
+        case 0x27: return "Digit9"; case 0x28: return "Enter";
         case 0x2A: return "Backspace"; case 0x2B: return "Tab"; case 0x2C: return "Space";
         case 0x2D: return "Minus"; case 0x2E: return "Equal"; case 0x2F: return "BracketLeft";
         case 0x30: return "BracketRight"; case 0x31: return "Backslash";
@@ -569,7 +569,7 @@ private final class KeyboardTestViewController: UIViewController {
         case 0xE6: return "AltRight"; case 0xE7: return "MetaRight";
         case 0x50: return "ArrowLeft"; case 0x51: return "ArrowRight";
         case 0x52: return "ArrowDown"; case 0x53: return "ArrowUp";
-        case 0x29: return "Escape"; case 0x28: return "Enter";
+        case 0x29: return "Escape";
         default: return "Key_\(code)"
         }
     }
@@ -596,10 +596,10 @@ private final class LayoutEditorViewController: UIViewController {
         view.backgroundColor = Theme.background
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: tr("Готово", "Done"),
+            title: tr("Закрыть", "Close"),
             style: .done,
             target: self,
-            action: #selector(doneTapped)
+            action: #selector(closeTapped)
         )
 
         pad.translatesAutoresizingMaskIntoConstraints = false
@@ -619,7 +619,7 @@ private final class LayoutEditorViewController: UIViewController {
         setEditing(true)
     }
 
-    @objc private func doneTapped() { dismiss(animated: true) }
+    @objc private func closeTapped() { dismiss(animated: true) }
 
     private func buildEditBar() {
         editBar.backgroundColor = UIColor(white: 0, alpha: 0.78)
@@ -729,7 +729,7 @@ private final class LayoutEditorViewController: UIViewController {
 
     private func updateAddEnabled() { addControl?.isEnabled = !pad.hiddenKinds.isEmpty }
 
-    @objc private func doneTapped() { setEditing(false); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.setEditing(true) } }
+    @objc private func doneTapped() { dismiss(animated: true) }
 
     @objc private func flipTapped() {
         let toTop = barBottom.isActive

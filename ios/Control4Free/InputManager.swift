@@ -289,7 +289,7 @@ final class InputManager {
         case 0x25: return "Digit7"
         case 0x26: return "Digit8"
         case 0x27: return "Digit9"
-        case 0x28: return "Digit0"
+        case 0x28: return "Enter"
         // Special
         case 0x2A: return "Backspace"
         case 0x2B: return "Tab"
@@ -335,7 +335,6 @@ final class InputManager {
         case 0x53: return "ArrowUp"
         // Other
         case 0x29: return "Escape"
-        case 0x28: return "Enter"
         default: return "Key_\(code)"
         }
     }
