@@ -277,7 +277,7 @@ private final class KeyMappingCell: UITableViewCell {
     }
 
     private func keyCodeString(_ keyCode: GCKeyCode) -> String {
-        let code = keyCode
+        let code = keyCode.rawValue
         switch code {
         case 0x04: return "KeyA"; case 0x05: return "KeyB"; case 0x06: return "KeyC";
         case 0x07: return "KeyD"; case 0x08: return "KeyE"; case 0x09: return "KeyF";

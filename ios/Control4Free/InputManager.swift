@@ -249,7 +249,7 @@ final class InputManager {
     /// Convert GCKeyCode (USB HID usage code) to string identifier matching our mapping
     private func keyCodeString(_ keyCode: GCKeyCode) -> String {
         // Common key codes (USB HID Keyboard/Keypad page 0x07)
-        let code = keyCode
+        let code = keyCode.rawValue
         switch code {
         // Letters
         case 0x04: return "KeyA"
