@@ -1,4 +1,5 @@
 import UIKit
+import GameController
 
 final class ControllerViewController: UIViewController {
     private unowned let app: AppController
@@ -9,6 +10,9 @@ final class ControllerViewController: UIViewController {
     private var rumbleWatchdog: Timer?
     private var rtt: Int?
     private var previousButtons = 0
+
+    // Input manager for gamepad/keyboard
+    private let inputManager = InputManager.shared
 
     // Edit mode
     private let editBar = UIView()
@@ -63,14 +67,24 @@ final class ControllerViewController: UIViewController {
 
         buildEditBar()
 
+        // Touch input goes to InputManager for merging
         pad.onState = { [weak self] state in
             guard let self = self else { return }
             if self.tapHaptics && (state.buttons & ~self.previousButtons) != 0 { self.haptics.tick() }
             self.previousButtons = state.buttons
-            self.client.setInput(state)
+            self.inputManager.updateTouchInput(state)
         }
         pad.onLayoutChange = { LayoutStore.save($0) }
         pad.onSelection = { [weak self] kind in self?.selectionChanged(kind) }
+
+        // Merged input (touch + gamepad + keyboard) goes to PS4
+        inputManager.onMergedInput = { [weak self] state in
+            self?.client.setInput(state)
+        }
+
+        // Device connection callbacks
+        inputManager.onGamepadStateChange = { [weak self] _ in self?.updateStatus() }
+        inputManager.onKeyboardStateChange = { [weak self] _ in self?.updateStatus() }
 
         client.onStatus = { [weak self] _ in self?.updateStatus() }
         client.onState = { [weak self] _ in self?.updateStatus() }
@@ -116,6 +130,13 @@ final class ControllerViewController: UIViewController {
         default:
             text = tr("Нет связи", "Offline")
         }
+
+        // Device indicators
+        var indicators = ""
+        if inputManager.connectedGamepad != nil { indicators += " 🎮" }
+        if inputManager.connectedKeyboard != nil { indicators += " ⌨" }
+        if !indicators.isEmpty { text += indicators }
+
         menuButton.setTitle("● " + text + "   ⋯", for: .normal)
     }
 
@@ -198,6 +219,7 @@ final class ControllerViewController: UIViewController {
         let add = small(tr("Добавить", "Add"), #selector(addTapped))
         let reset = small(tr("Сброс", "Reset"), #selector(resetTapped))
         let flip = small("⇅", #selector(flipTapped))
+        let keymap = small("⌨", #selector(keymapTapped))
         let remove = small(tr("Убрать", "Remove"), #selector(removeTapped))
         remove.setTitleColor(UIColor(red: 1, green: 0.5, blue: 0.5, alpha: 1), for: .normal)
         remove.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
@@ -229,7 +251,7 @@ final class ControllerViewController: UIViewController {
         opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
         opacitySlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
 
-        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, opacityLabel, opacitySlider, remove])
+        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, keymap, nameLabel, slider, opacityLabel, opacitySlider, remove])
         row.axis = .horizontal
         row.spacing = 8
         row.alignment = .center
@@ -309,6 +331,13 @@ final class ControllerViewController: UIViewController {
     @objc private func removeTapped() {
         pad.hideSelected()
         updateAddEnabled()
+    }
+
+    @objc private func keymapTapped() {
+        let vc = KeyMappingViewController()
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .formSheet
+        present(nav, animated: true)
     }
 
     @objc private func addTapped() {

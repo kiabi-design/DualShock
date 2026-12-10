@@ -1,0 +1,451 @@
+import Foundation
+import GameController
+import UIKit
+
+/// Manages all external input sources (Bluetooth gamepad, keyboard) and merges with touch input.
+final class InputManager {
+    static let shared = InputManager()
+
+    // MARK: - Public state
+    private(set) var connectedGamepad: GCController?
+    private(set) var connectedKeyboard: GCKeyboard?
+
+    // Callbacks
+    var onGamepadStateChange: ((GCController?) -> Void)?
+    var onKeyboardStateChange: ((GCKeyboard?) -> Void)?
+    var onMergedInput: ((PadState) -> Void)?
+
+    // Touch input (from ControllerView)
+    private var touchInput = PadState()
+
+    // Gamepad input
+    private var gamepadInput = PadState()
+
+    // Keyboard input
+    private var keyboardInput = PadState()
+
+    // Key mapping: KeyCode -> Kind
+    // KeyCode is a string like "KeyW", "ArrowUp", "Space", etc.
+    private var keyMapping: [String: Kind] = [:]
+
+    private init() {
+        setupGameControllerObservers()
+        setupKeyboardObservers()
+        loadKeyMapping()
+        if keyMapping.isEmpty { setupDefaultKeyMapping() }
+    }
+
+    // MARK: - Gamepad
+
+    private func setupGameControllerObservers() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(controllerDidConnect(_:)),
+            name: .GCControllerDidConnect,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(controllerDidDisconnect(_:)),
+            name: .GCControllerDidDisconnect,
+            object: nil
+        )
+
+        // Check for already connected controllers
+        for controller in GCController.controllers() {
+            controllerDidConnect(Notification(name: .GCControllerDidConnect, object: controller))
+        }
+    }
+
+    @objc private func controllerDidConnect(_ notification: Notification) {
+        guard let controller = notification.object as? GCController else { return }
+        print("[InputManager] Gamepad connected: \(controller.vendorName ?? "Unknown")")
+
+        // Prefer gamepads over other controller types (mouse, keyboard via GCController)
+        guard controller.extendedGamepad != nil || controller.microGamepad != nil else { return }
+
+        // If we already have a gamepad, keep the first one (could add multi-gamepad support later)
+        if connectedGamepad == nil {
+            connectedGamepad = controller
+            setupGamepadInputs(controller)
+            onGamepadStateChange?(controller)
+        }
+    }
+
+    @objc private func controllerDidDisconnect(_ notification: Notification) {
+        guard let controller = notification.object as? GCController else { return }
+        print("[InputManager] Gamepad disconnected: \(controller.vendorName ?? "Unknown")")
+
+        if connectedGamepad === controller {
+            clearGamepadInputs(controller)
+            connectedGamepad = nil
+            onGamepadStateChange?(nil)
+        }
+    }
+
+    private func setupGamepadInputs(_ controller: GCController) {
+        // Extended gamepad (full layout: 2 sticks, D-pad, 4 face, 4 triggers, 4 buttons)
+        if let ext = controller.extendedGamepad {
+            ext.valueChangedHandler = { [weak self] _, _ in
+                self?.processExtendedGamepad(ext)
+            }
+        }
+        // Micro gamepad (Apple TV remote style)
+        else if let micro = controller.microGamepad {
+            micro.valueChangedHandler = { [weak self] _, _ in
+                self?.processMicroGamepad(micro)
+            }
+        }
+    }
+
+    private func clearGamepadInputs(_ controller: GCController) {
+        controller.extendedGamepad?.valueChangedHandler = nil
+        controller.microGamepad?.valueChangedHandler = nil
+        gamepadInput = PadState()
+        mergeAndEmit()
+    }
+
+    private func processExtendedGamepad(_ ext: GCExtendedGamepad) {
+        var s = PadState()
+
+        // Left stick
+        s.lx = clamp255(128 + Int(ext.leftThumbstick.xAxis.value * 127))
+        s.ly = clamp255(128 + Int(ext.leftThumbstick.yAxis.value * 127))
+
+        // Right stick
+        s.rx = clamp255(128 + Int(ext.rightThumbstick.xAxis.value * 127))
+        s.ry = clamp255(128 + Int(ext.rightThumbstick.yAxis.value * 127))
+
+        // D-pad (separate from left stick on extended gamepad)
+        if ext.dpad.up.isPressed { s.buttons |= Kind.up.bit }
+        if ext.dpad.down.isPressed { s.buttons |= Kind.down.bit }
+        if ext.dpad.left.isPressed { s.buttons |= Kind.left.bit }
+        if ext.dpad.right.isPressed { s.buttons |= Kind.right.bit }
+
+        // Face buttons
+        if ext.buttonA.isPressed { s.buttons |= Kind.cross.bit }      // A = Cross
+        if ext.buttonB.isPressed { s.buttons |= Kind.circle.bit }     // B = Circle
+        if ext.buttonX.isPressed { s.buttons |= Kind.square.bit }     // X = Square
+        if ext.buttonY.isPressed { s.buttons |= Kind.triangle.bit }   // Y = Triangle
+
+        // Triggers
+        if ext.leftShoulder.isPressed { s.buttons |= Kind.l1.bit }
+        if ext.rightShoulder.isPressed { s.buttons |= Kind.r1.bit }
+        s.l2 = Int(ext.leftTrigger.value * 255)
+        s.r2 = Int(ext.rightTrigger.value * 255)
+
+        // Stick clicks
+        if ext.leftThumbstickButton.isPressed { s.buttons |= Kind.l3.bit }
+        if ext.rightThumbstickButton.isPressed { s.buttons |= Kind.r3.bit }
+
+        // Menu buttons
+        if ext.buttonMenu.isPressed { s.buttons |= Kind.options.bit }
+        if ext.buttonHome?.isPressed ?? false { s.buttons |= Kind.ps.bit }
+        // Share button not on standard extended gamepad
+
+        gamepadInput = s
+        mergeAndEmit()
+    }
+
+    private func processMicroGamepad(_ micro: GCMicroGamepad) {
+        var s = PadState()
+
+        // D-pad / touch surface
+        s.lx = clamp255(128 + Int(micro.dpad.xAxis.value * 127))
+        s.ly = clamp255(128 + Int(micro.dpad.yAxis.value * 127))
+
+        // Button A
+        if micro.buttonA.isPressed { s.buttons |= Kind.cross.bit }
+
+        // Button X (menu)
+        if micro.buttonX.isPressed { s.buttons |= Kind.options.bit }
+
+        gamepadInput = s
+        mergeAndEmit()
+    }
+
+    // MARK: - Keyboard
+
+    private func setupKeyboardObservers() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keyboardDidConnect(_:)),
+            name: .GCKeyboardDidConnect,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keyboardDidDisconnect(_:)),
+            name: .GCKeyboardDidDisconnect,
+            object: nil
+        )
+
+        // Check for already connected keyboards
+        if let keyboard = GCKeyboard.coalesced {
+            keyboardDidConnect(Notification(name: .GCKeyboardDidConnect, object: keyboard))
+        }
+    }
+
+    @objc private func keyboardDidConnect(_ notification: Notification) {
+        guard let keyboard = notification.object as? GCKeyboard else { return }
+        print("[InputManager] Keyboard connected")
+
+        connectedKeyboard = keyboard
+        setupKeyboardInputs(keyboard)
+        onKeyboardStateChange?(keyboard)
+    }
+
+    @objc private func keyboardDidDisconnect(_ notification: Notification) {
+        guard let keyboard = notification.object as? GCKeyboard else { return }
+        print("[InputManager] Keyboard disconnected")
+
+        if connectedKeyboard === keyboard {
+            clearKeyboardInputs(keyboard)
+            connectedKeyboard = nil
+            onKeyboardStateChange?(nil)
+        }
+    }
+
+    private func setupKeyboardInputs(_ keyboard: GCKeyboard) {
+        // Use coalesced keyboard for all key events
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, key, _, pressed in
+            self?.processKey(key, pressed: pressed)
+        }
+    }
+
+    private func clearKeyboardInputs(_ keyboard: GCKeyboard) {
+        keyboard.keyboardInput?.keyChangedHandler = nil
+        keyboardInput = PadState()
+        mergeAndEmit()
+    }
+
+    private func processKey(_ key: GCKey, pressed: Bool) {
+        let keyCode = keyCodeString(key)
+        guard let kind = keyMapping[keyCode] else { return }
+
+        if pressed {
+            keyboardInput.buttons |= kind.bit
+            // Analog triggers for L2/R2 if mapped
+            if kind == .l2 { keyboardInput.l2 = 255 }
+            if kind == .r2 { keyboardInput.r2 = 255 }
+        } else {
+            keyboardInput.buttons &= ~kind.bit
+            if kind == .l2 { keyboardInput.l2 = 0 }
+            if kind == .r2 { keyboardInput.r2 = 0 }
+        }
+        mergeAndEmit()
+    }
+
+    /// Convert GCKey to string identifier matching our mapping
+    private func keyCodeString(_ key: GCKey) -> String {
+        // GCKey doesn't expose a simple string, use keyCode (USB HID usage)
+        // Common key codes (USB HID Keyboard/Keypad page 0x07)
+        let code = key.keyCode
+        switch code {
+        // Letters
+        case 0x04: return "KeyA"
+        case 0x05: return "KeyB"
+        case 0x06: return "KeyC"
+        case 0x07: return "KeyD"
+        case 0x08: return "KeyE"
+        case 0x09: return "KeyF"
+        case 0x0A: return "KeyG"
+        case 0x0B: return "KeyH"
+        case 0x0C: return "KeyI"
+        case 0x0D: return "KeyJ"
+        case 0x0E: return "KeyK"
+        case 0x0F: return "KeyL"
+        case 0x10: return "KeyM"
+        case 0x11: return "KeyN"
+        case 0x12: return "KeyO"
+        case 0x13: return "KeyP"
+        case 0x14: return "KeyQ"
+        case 0x15: return "KeyR"
+        case 0x16: return "KeyS"
+        case 0x17: return "KeyT"
+        case 0x18: return "KeyU"
+        case 0x19: return "KeyV"
+        case 0x1A: return "KeyW"
+        case 0x1B: return "KeyX"
+        case 0x1C: return "KeyY"
+        case 0x1D: return "KeyZ"
+        // Numbers
+        case 0x1E: return "Digit1"
+        case 0x1F: return "Digit2"
+        case 0x20: return "Digit3"
+        case 0x21: return "Digit4"
+        case 0x22: return "Digit5"
+        case 0x23: return "Digit6"
+        case 0x24: return "Digit6"
+        case 0x25: return "Digit7"
+        case 0x26: return "Digit8"
+        case 0x27: return "Digit9"
+        case 0x28: return "Digit0"
+        // Special
+        case 0x2A: return "Backspace"
+        case 0x2B: return "Tab"
+        case 0x2C: return "Space"
+        case 0x2D: return "Minus"
+        case 0x2E: return "Equal"
+        case 0x2F: return "BracketLeft"
+        case 0x30: return "BracketRight"
+        case 0x31: return "Backslash"
+        case 0x33: return "Semicolon"
+        case 0x34: return "Quote"
+        case 0x35: return "Backquote"
+        case 0x36: return "Comma"
+        case 0x37: return "Period"
+        case 0x38: return "Slash"
+        case 0x39: return "CapsLock"
+        // Function keys
+        case 0x3A: return "F1"
+        case 0x3B: return "F2"
+        case 0x3C: return "F3"
+        case 0x3D: return "F4"
+        case 0x3E: return "F5"
+        case 0x3F: return "F6"
+        case 0x40: return "F7"
+        case 0x41: return "F8"
+        case 0x42: return "F9"
+        case 0x43: return "F10"
+        case 0x44: return "F11"
+        case 0x45: return "F12"
+        // Modifiers
+        case 0xE0: return "ControlLeft"
+        case 0xE1: return "ShiftLeft"
+        case 0xE2: return "AltLeft"
+        case 0xE3: return "MetaLeft"      // Command / Windows
+        case 0xE4: return "ControlRight"
+        case 0xE5: return "ShiftRight"
+        case 0xE6: return "AltRight"
+        case 0xE7: return "MetaRight"
+        // Arrows
+        case 0x50: return "ArrowLeft"
+        case 0x51: return "ArrowRight"
+        case 0x52: return "ArrowDown"
+        case 0x53: return "ArrowUp"
+        // Other
+        case 0x29: return "Escape"
+        case 0x28: return "Enter"
+        default: return "Key_\(code)"
+        }
+    }
+
+    // MARK: - Key Mapping
+
+    private func loadKeyMapping() {
+        let key = "keyMapping.v1"
+        if let data = UserDefaults.standard.data(forKey: key),
+           let saved = try? JSONDecoder().decode([String: String].self, from: data) {
+            for (keyCode, kindStr) in saved {
+                if let kind = Kind(rawValue: kindStr) {
+                    keyMapping[keyCode] = kind
+                }
+            }
+        }
+    }
+
+    func saveKeyMapping() {
+        let key = "keyMapping.v1"
+        var raw: [String: String] = [:]
+        for (keyCode, kind) in keyMapping {
+            raw[keyCode] = kind.rawValue
+        }
+        if let data = try? JSONEncoder().encode(raw) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    func setKeyMapping(_ keyCode: String, _ kind: Kind?) {
+        if let kind = kind {
+            keyMapping[keyCode] = kind
+        } else {
+            keyMapping.removeValue(forKey: keyCode)
+        }
+        saveKeyMapping()
+    }
+
+    func getKeyMapping() -> [String: Kind] { keyMapping }
+
+    private func setupDefaultKeyMapping() {
+        let defaults: [(String, Kind)] = [
+            // Movement - WASD + Arrows both map to left stick / D-pad
+            ("KeyW", .up),
+            ("KeyA", .left),
+            ("KeyS", .down),
+            ("KeyD", .right),
+            ("ArrowUp", .up),
+            ("ArrowLeft", .left),
+            ("ArrowDown", .down),
+            ("ArrowRight", .right),
+
+            // Face buttons
+            ("Space", .cross),
+            ("KeyQ", .triangle),
+            ("KeyE", .circle),
+            ("KeyR", .square),
+
+            // Triggers / Shoulders
+            ("ShiftLeft", .l1),
+            ("ShiftRight", .r1),
+            ("ControlLeft", .l2),
+            ("ControlRight", .r2),
+
+            // Menu buttons
+            ("Enter", .options),
+            ("Escape", .share),
+            ("Tab", .ps),
+
+            // Touchpad
+            ("KeyF", .touchpad),
+
+            // Pad selection (in pad select screen)
+            ("Digit1", .up),    // Reused - actual pad selection handled in PadSelectViewController
+            ("Digit2", .up),
+            ("Digit3", .up),
+            ("Digit4", .up),
+        ]
+        for (code, kind) in defaults {
+            keyMapping[code] = kind
+        }
+        saveKeyMapping()
+    }
+
+    // MARK: - Touch input (from ControllerView)
+
+    func updateTouchInput(_ state: PadState) {
+        touchInput = state
+        mergeAndEmit()
+    }
+
+    // MARK: - Merge
+
+    private func mergeAndEmit() {
+        var merged = PadState()
+
+        // Start with touch
+        merged = touchInput
+
+        // Merge gamepad: OR buttons, take analog values if non-centered
+        merged.buttons |= gamepadInput.buttons
+        if gamepadInput.lx != 128 || gamepadInput.ly != 128 {
+            merged.lx = gamepadInput.lx
+            merged.ly = gamepadInput.ly
+        }
+        if gamepadInput.rx != 128 || gamepadInput.ry != 128 {
+            merged.rx = gamepadInput.rx
+            merged.ry = gamepadInput.ry
+        }
+        merged.l2 = max(merged.l2, gamepadInput.l2)
+        merged.r2 = max(merged.r2, gamepadInput.r2)
+
+        // Merge keyboard: OR buttons
+        merged.buttons |= keyboardInput.buttons
+        merged.l2 = max(merged.l2, keyboardInput.l2)
+        merged.r2 = max(merged.r2, keyboardInput.r2)
+
+        onMergedInput?(merged)
+    }
+
+    private func clamp255(_ v: Int) -> Int { min(max(v, 0), 255) }
+}
