@@ -188,7 +188,7 @@ private final class KeyMappingCell: UITableViewCell {
 
         // Start listening for key presses via GCKeyboard
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, key, _, pressed in
-            guard pressed, let self = self else { return }
+            guard pressed, let self = self, let key = key as? GCKeyboardKey else { return }
             let code = self.keyCodeString(key)
             DispatchQueue.main.async {
                 self.keyLabel.text = self.formatKeyCode(code)
@@ -254,7 +254,7 @@ private final class KeyMappingCell: UITableViewCell {
         return map[code] ?? code
     }
 
-    private func keyCodeString(_ key: GCKey) -> String {
+    private func keyCodeString(_ key: GCKeyboardKey) -> String {
         let code = key.keyCode
         switch code {
         case 0x04: return "KeyA"; case 0x05: return "KeyB"; case 0x06: return "KeyC";

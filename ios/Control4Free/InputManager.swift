@@ -135,8 +135,8 @@ final class InputManager {
         s.r2 = Int(ext.rightTrigger.value * 255)
 
         // Stick clicks
-        if ext.leftThumbstickButton.isPressed { s.buttons |= Kind.l3.bit }
-        if ext.rightThumbstickButton.isPressed { s.buttons |= Kind.r3.bit }
+        if ext.leftThumbstickButton?.isPressed ?? false { s.buttons |= Kind.l3.bit }
+        if ext.rightThumbstickButton?.isPressed ?? false { s.buttons |= Kind.r3.bit }
 
         // Menu buttons
         if ext.buttonMenu.isPressed { s.buttons |= Kind.options.bit }
@@ -219,7 +219,7 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    private func processKey(_ key: GCKey, pressed: Bool) {
+    private func processKey(_ key: GCKeyboardKey, pressed: Bool) {
         let keyCode = keyCodeString(key)
         guard let kind = keyMapping[keyCode] else { return }
 
@@ -236,8 +236,8 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    /// Convert GCKey to string identifier matching our mapping
-    private func keyCodeString(_ key: GCKey) -> String {
+    /// Convert GCKeyboardKey to string identifier matching our mapping
+    private func keyCodeString(_ key: GCKeyboardKey) -> String {
         // GCKey doesn't expose a simple string, use keyCode (USB HID usage)
         // Common key codes (USB HID Keyboard/Keypad page 0x07)
         let code = key.keyCode
