@@ -275,10 +275,6 @@ final class InputManager {
                 mouseDidConnect(Notification(name: .GCMouseDidConnect, object: mouse))
             }
         }
-        // Also check coalesced mouse
-        if let mouse = GCMouse.coalesced {
-            mouseDidConnect(Notification(name: .GCMouseDidConnect, object: mouse))
-        }
     }
 
     @objc private func mouseDidConnect(_ notification: Notification) {
@@ -308,14 +304,14 @@ final class InputManager {
             self?.processMouseMove(deltaX: Double(deltaX), deltaY: Double(deltaY))
         }
 
-        // Mouse buttons - GCControllerButtonInput is non-optional
-        mouse.mouseInput?.leftButton.valueChangedHandler = { [weak self] _, _, pressed in
+        // Mouse buttons - all are optional GCControllerButtonInput?
+        mouse.mouseInput?.leftButton?.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.left, pressed: pressed)
         }
-        mouse.mouseInput?.rightButton.valueChangedHandler = { [weak self] _, _, pressed in
+        mouse.mouseInput?.rightButton?.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.right, pressed: pressed)
         }
-        mouse.mouseInput?.middleButton.valueChangedHandler = { [weak self] _, _, pressed in
+        mouse.mouseInput?.middleButton?.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.middle, pressed: pressed)
         }
 
@@ -327,9 +323,9 @@ final class InputManager {
 
     private func clearMouseInputs(_ mouse: GCMouse) {
         mouse.mouseInput?.mouseMovedHandler = nil
-        mouse.mouseInput?.leftButton.valueChangedHandler = nil
-        mouse.mouseInput?.rightButton.valueChangedHandler = nil
-        mouse.mouseInput?.middleButton.valueChangedHandler = nil
+        mouse.mouseInput?.leftButton?.valueChangedHandler = nil
+        mouse.mouseInput?.rightButton?.valueChangedHandler = nil
+        mouse.mouseInput?.middleButton?.valueChangedHandler = nil
         mouse.mouseInput?.scroll.valueChangedHandler = nil
         mouseInput = PadState()
         mergeAndEmit()

@@ -869,9 +869,9 @@ private final class MouseTestViewController: UIViewController {
         if let mi = mouse.mouseInput {
             lines += [
                 "",
-                "L: \(mi.leftButton.isPressed ? "●" : "○")",
-                "R: \(mi.rightButton.isPressed ? "●" : "○")",
-                "M: \(mi.middleButton.isPressed ? "●" : "○")",
+                "L: \(mi.leftButton?.isPressed == true ? "●" : "○")",
+                "R: \(mi.rightButton?.isPressed == true ? "●" : "○")",
+                "M: \(mi.middleButton?.isPressed == true ? "●" : "○")",
             ]
         }
         label.text = lines.joined(separator: "\n")
