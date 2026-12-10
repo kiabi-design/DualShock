@@ -92,7 +92,24 @@ final class ControllerViewController: UIViewController {
         client.onRumble = { [weak self] padIndex, large, small in self?.rumble(pad: padIndex, large: large, small: small) }
         client.onPadLost = { [weak self] in self?.padLost() }
         client.onNotice = { [weak self] text in self?.showAlert(text) }
+
+        // Listen for layout changes from Settings/LayoutEditor
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(layoutDidChange),
+            name: NSNotification.Name("LayoutDidChange"),
+            object: nil
+        )
+
         updateStatus()
+    }
+
+    @objc private func layoutDidChange() {
+        pad.reloadLayout()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     override func viewDidAppear(_ animated: Bool) {

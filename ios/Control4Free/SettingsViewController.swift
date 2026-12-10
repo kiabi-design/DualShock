@@ -66,7 +66,8 @@ extension SettingsViewController: UITableViewDataSource {
         case keyboard = 1
         case layout = 2
         case haptics = 3
-        case reset = 4
+        case language = 4
+        case reset = 5
 
         var title: String {
             switch self {
@@ -74,6 +75,7 @@ extension SettingsViewController: UITableViewDataSource {
             case .keyboard: return tr("Клавиатура", "Keyboard")
             case .layout: return tr("Раскладка", "Layout")
             case .haptics: return tr("Виброотклик", "Haptics")
+            case .language: return tr("Язык", "Language")
             case .reset: return tr("Сброс", "Reset")
             }
         }
@@ -92,6 +94,7 @@ extension SettingsViewController: UITableViewDataSource {
         case .keyboard: return 3 // Connected keyboard status, Key Mapping, Test
         case .layout: return 2 // Edit Layout, Reset Layout
         case .haptics: return 1 // Toggle
+        case .language: return AppLanguage.allCases.count // Language options
         case .reset: return 1 // Reset All
         }
     }
@@ -137,6 +140,10 @@ extension SettingsViewController: UITableViewDataSource {
                 UserDefaults.standard.set(newValue, forKey: "tapHaptics")
                 self?.tableView.reloadRows(at: [indexPath], with: .none)
             })
+        case .language:
+            let lang = AppLanguage.allCases[indexPath.row]
+            let isCurrent = (AppLanguage.current == lang)
+            cell.configure(title: lang.title, subtitle: isCurrent ? tr("Текущий", "Current") : "", accessory: isCurrent ? .status(true) : .disclosure)
         case .reset:
             cell.configure(title: tr("Сбросить всё", "Reset All"), subtitle: tr("Раскладка, прозрачность, назначения клавиш", "Layout, opacity, key mappings"), accessory: .destructive)
         }
@@ -168,6 +175,14 @@ extension SettingsViewController: UITableViewDelegate {
             case 1: confirmResetLayout()
             default: break
             }
+        case .language:
+            let lang = AppLanguage.allCases[indexPath.row]
+            lang.select()
+            tableView.reloadSections(IndexSet(integer: Section.language.rawValue), with: .automatic)
+            // Reload all sections to update localized strings
+            tableView.reloadData()
+            // Also update the navigation title
+            title = tr("Настройки", "Settings")
         case .reset:
             confirmResetAll()
         default: break
@@ -390,6 +405,13 @@ private final class GamepadTestViewController: UIViewController {
         title = tr("Тест геймпада", "Gamepad Test")
         view.backgroundColor = Theme.background
 
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: tr("Готово", "Done"),
+            style: .done,
+            target: self,
+            action: #selector(doneTapped)
+        )
+
         label.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
         label.textColor = UIColor(white: 1, alpha: 0.9)
         label.numberOfLines = 0
@@ -407,6 +429,8 @@ private final class GamepadTestViewController: UIViewController {
         }
         updateDisplay()
     }
+
+    @objc private func doneTapped() { dismiss(animated: true) }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
@@ -459,6 +483,13 @@ private final class KeyboardTestViewController: UIViewController {
         title = tr("Тест клавиатуры", "Keyboard Test")
         view.backgroundColor = Theme.background
 
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: tr("Готово", "Done"),
+            style: .done,
+            target: self,
+            action: #selector(doneTapped)
+        )
+
         let info = UILabel()
         info.text = tr("Нажимайте клавиши — появятся их коды и действия", "Press keys to see codes and actions")
         info.font = .systemFont(ofSize: 14, weight: .medium)
@@ -503,6 +534,8 @@ private final class KeyboardTestViewController: UIViewController {
         super.viewWillDisappear(animated)
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
     }
+
+    @objc private func doneTapped() { dismiss(animated: true) }
 
     private func keyCodeString(_ keyCode: GCKeyCode) -> String {
         let code = keyCode.rawValue
@@ -562,6 +595,13 @@ private final class LayoutEditorViewController: UIViewController {
         title = tr("Редактор раскладки", "Layout Editor")
         view.backgroundColor = Theme.background
 
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: tr("Готово", "Done"),
+            style: .done,
+            target: self,
+            action: #selector(doneTapped)
+        )
+
         pad.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(pad)
         NSLayoutConstraint.activate([
@@ -578,6 +618,8 @@ private final class LayoutEditorViewController: UIViewController {
 
         setEditing(true)
     }
+
+    @objc private func doneTapped() { dismiss(animated: true) }
 
     private func buildEditBar() {
         editBar.backgroundColor = UIColor(white: 0, alpha: 0.78)

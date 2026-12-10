@@ -1,8 +1,47 @@
 import UIKit
 
-/// Russian if the phone is set to Russian, English otherwise.
+/// Current app language override ("ru", "en", or nil for system default).
+private var appLanguageOverride: String? {
+    get { UserDefaults.standard.string(forKey: "appLanguage") }
+    set { UserDefaults.standard.set(newValue, forKey: "appLanguage") }
+}
+
+/// Returns localized string. Uses manual override if set, otherwise system language.
 func tr(_ ru: String, _ en: String) -> String {
-    (Locale.preferredLanguages.first ?? "en").hasPrefix("ru") ? ru : en
+    let lang = appLanguageOverride ?? Locale.preferredLanguages.first ?? "en"
+    return lang.hasPrefix("ru") ? ru : en
+}
+
+/// Available app languages.
+enum AppLanguage: String, CaseIterable {
+    case system = "system"
+    case ru = "ru"
+    case en = "en"
+
+    var title: String {
+        switch self {
+        case .system: return tr("Системный", "System")
+        case .ru: return "Русский"
+        case .en: return "English"
+        }
+    }
+
+    var code: String? {
+        switch self {
+        case .system: return nil
+        case .ru: return "ru"
+        case .en: return "en"
+        }
+    }
+
+    static var current: AppLanguage {
+        let saved = UserDefaults.standard.string(forKey: "appLanguage")
+        return AppLanguage(rawValue: saved ?? "system") ?? .system
+    }
+
+    func select() {
+        UserDefaults.standard.set(code, forKey: "appLanguage")
+    }
 }
 
 enum Theme {
@@ -167,6 +206,7 @@ enum LayoutStore {
         for (kind, value) in layout { raw[kind.rawValue] = value }
         if let data = try? JSONEncoder().encode(raw) {
             UserDefaults.standard.set(data, forKey: key)
+            NotificationCenter.default.post(name: NSNotification.Name("LayoutDidChange"), object: nil)
         }
     }
 }

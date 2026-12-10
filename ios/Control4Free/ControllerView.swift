@@ -8,6 +8,12 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     var onSelection: ((Kind?) -> Void)?
     var onLayoutChange: (([Kind: ElementLayout]) -> Void)?
 
+    /// Reloads layout from persistent storage.
+    func reloadLayout() {
+        config = LayoutStore.load()
+        setNeedsLayout()
+    }
+
     private(set) var selected: Kind?
     private var elements: [Kind: ElementView] = [:]
     /// Back to front; touches hit the front-most visible control.

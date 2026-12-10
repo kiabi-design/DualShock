@@ -171,7 +171,9 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
 
     @objc private func settingsTapped() {
         let vc = SettingsViewController(app: app)
-        app.swap(to: vc)
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .fullScreen
+        app.swap(to: nav)
     }
 
     @objc private func previewTapped() {
