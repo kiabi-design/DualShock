@@ -23,6 +23,16 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      - name: Auto-increment build number
+        working-directory: ios
+        run: |
+          # Read current build number from project.yml
+          current_build=$(grep 'CURRENT_PROJECT_VERSION:' project.yml | awk '{print $2}' | tr -d '"')
+          new_build=$((current_build + 1))
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"$current_build\"/CURRENT_PROJECT_VERSION: \"$new_build\"/" project.yml
+          echo "Incremented build number: $current_build -> $new_build"
+          echo "build_number=$new_build" >> $GITHUB_OUTPUT
+
       - name: Build without signing
         working-directory: ios
         run: |
@@ -39,9 +49,11 @@ jobs:
       - name: Package the IPA
         run: |
           version=$(cat VERSION)
+          build_number=$(cat ios/project.yml | grep 'CURRENT_PROJECT_VERSION:' | awk '{print $2}' | tr -d '"')
+          full_version="${version}.${build_number}"
           mkdir -p dist/Payload
           cp -R ios/build/Build/Products/Release-iphoneos/Control4Free.app dist/Payload/
-          (cd dist && zip -qry "Control4Free-iOS-$version.ipa" Payload)
+          (cd dist && zip -qry "Control4Free-iOS-$full_version.ipa" Payload)
           ls -la dist
 
       - uses: actions/upload-artifact@v4

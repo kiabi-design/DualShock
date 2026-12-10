@@ -90,7 +90,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
 
     // MARK: - Layout
 
-    private var area: CGRect { bounds.inset(by: safeAreaInsets) }
+    private var area: CGRect { bounds }
 
     func frame(for kind: Kind) -> CGRect {
         guard let l = config[kind] else { return .zero }
