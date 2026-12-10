@@ -35,7 +35,7 @@ final class InputManager {
     private var keyboardInput = PadState()
 
     // Mouse input
-    private var mouseInput = PadState()
+    internal var mouseInput = PadState()
 
     // Mouse mode: shooter (mouse = right stick + L2/R2) or racing (mouse = right stick only)
     enum MouseMode: String { case shooter, racing
@@ -275,6 +275,10 @@ final class InputManager {
                 mouseDidConnect(Notification(name: .GCMouseDidConnect, object: mouse))
             }
         }
+        // Also check coalesced mouse
+        if let mouse = GCMouse.coalesced {
+            mouseDidConnect(Notification(name: .GCMouseDidConnect, object: mouse))
+        }
     }
 
     @objc private func mouseDidConnect(_ notification: Notification) {
@@ -299,33 +303,34 @@ final class InputManager {
 
     private func setupMouseInputs(_ mouse: GCMouse) {
         // Mouse movement -> right stick
+        // Handler signature: (GCMouseInput, Float, Float) - deltaX, deltaY are Float
         mouse.mouseInput?.mouseMovedHandler = { [weak self] _, deltaX, deltaY in
-            self?.processMouseMove(deltaX: deltaX, deltaY: deltaY)
+            self?.processMouseMove(deltaX: Double(deltaX), deltaY: Double(deltaY))
         }
 
-        // Mouse buttons
-        mouse.mouseInput?.leftButton?.valueChangedHandler = { [weak self] _, value, pressed in
+        // Mouse buttons - GCControllerButtonInput is non-optional
+        mouse.mouseInput?.leftButton.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.left, pressed: pressed)
         }
-        mouse.mouseInput?.rightButton?.valueChangedHandler = { [weak self] _, value, pressed in
+        mouse.mouseInput?.rightButton.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.right, pressed: pressed)
         }
-        mouse.mouseInput?.middleButton?.valueChangedHandler = { [weak self] _, value, pressed in
+        mouse.mouseInput?.middleButton.valueChangedHandler = { [weak self] _, _, pressed in
             self?.processMouseButton(.middle, pressed: pressed)
         }
 
-        // Scroll wheel
-        mouse.mouseInput?.scroll?.valueChangedHandler = { [weak self] _, xValue, yValue in
-            self?.processMouseScroll(xValue: xValue, yValue: yValue)
+        // Scroll wheel - GCDeviceCursor is non-optional
+        mouse.mouseInput?.scroll.valueChangedHandler = { [weak self] _, xValue, yValue in
+            self?.processMouseScroll(xValue: Double(xValue), yValue: Double(yValue))
         }
     }
 
     private func clearMouseInputs(_ mouse: GCMouse) {
         mouse.mouseInput?.mouseMovedHandler = nil
-        mouse.mouseInput?.leftButton?.valueChangedHandler = nil
-        mouse.mouseInput?.rightButton?.valueChangedHandler = nil
-        mouse.mouseInput?.middleButton?.valueChangedHandler = nil
-        mouse.mouseInput?.scroll?.valueChangedHandler = nil
+        mouse.mouseInput?.leftButton.valueChangedHandler = nil
+        mouse.mouseInput?.rightButton.valueChangedHandler = nil
+        mouse.mouseInput?.middleButton.valueChangedHandler = nil
+        mouse.mouseInput?.scroll.valueChangedHandler = nil
         mouseInput = PadState()
         mergeAndEmit()
     }
@@ -346,7 +351,10 @@ final class InputManager {
         mergeAndEmit()
     }
 
-    private func processMouseButton(_ button: GCMouseButton, pressed: Bool) {
+    // Use string-based button identifier since GCMouseButton doesn't exist
+    private enum MouseButton { case left, right, middle }
+
+    private func processMouseButton(_ button: MouseButton, pressed: Bool) {
         switch (mouseMode, button) {
         case (.shooter, .left):
             // Left click = R2 (shoot)

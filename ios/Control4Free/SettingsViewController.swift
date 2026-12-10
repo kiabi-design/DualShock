@@ -213,7 +213,7 @@ extension SettingsViewController: UITableViewDelegate {
     // MARK: - Actions
 
     private func forgetGamepad() {
-        guard let controller = inputManager.connectedGamepad else { return }
+        guard inputManager.connectedGamepad != nil else { return }
         let alert = UIAlertController(
             title: tr("Забыть геймпад?", "Forget Gamepad?"),
             message: tr("Геймпад будет отключён. Переподключите его через системные настройки Bluetooth.", "The gamepad will be disconnected. Reconnect via system Bluetooth settings."),
@@ -869,10 +869,9 @@ private final class MouseTestViewController: UIViewController {
         if let mi = mouse.mouseInput {
             lines += [
                 "",
-                "Delta: \(mi.deltaX?.description ?? "?"), \(mi.deltaY?.description ?? "?")",
-                "L: \(mi.leftButton?.isPressed == true ? "●" : "○")",
-                "R: \(mi.rightButton?.isPressed == true ? "●" : "○")",
-                "M: \(mi.middleButton?.isPressed == true ? "●" : "○")",
+                "L: \(mi.leftButton.isPressed ? "●" : "○")",
+                "R: \(mi.rightButton.isPressed ? "●" : "○")",
+                "M: \(mi.middleButton.isPressed ? "●" : "○")",
             ]
         }
         label.text = lines.joined(separator: "\n")
