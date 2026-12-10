@@ -126,13 +126,11 @@ final class SettingsViewController: UIViewController {
         opacityLabel.text = tr("Прозрачность", "Opacity")
         opacityLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        let opacitySlider = UISlider()
         opacitySlider.minimumValue = 0
         opacitySlider.maximumValue = 1
         opacitySlider.value = Float(ControllerView.globalOpacity)
         opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
         opacitySlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
-        self.opacitySlider = opacitySlider
 
         let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, opacityLabel, opacitySlider, remove])
         row.axis = .horizontal
