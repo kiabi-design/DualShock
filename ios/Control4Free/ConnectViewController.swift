@@ -10,6 +10,8 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
     private let connectButton = UIButton(type: .system)
     private let findButton = UIButton(type: .system)
     private let spinner = UIActivityIndicatorView(style: .medium)
+    private let settingsButton = UIButton(type: .system)
+    private let previewButton = UIButton(type: .system)
 
     init(app: AppController, autoConnect: Bool) {
         self.app = app
@@ -30,6 +32,46 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func build() {
+        // Top bar with Settings and Preview buttons
+        let topBar = UIView()
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(topBar)
+
+        func topButton(_ title: String, _ action: Selector) -> UIButton {
+            let b = UIButton(type: .system)
+            b.setTitle(title, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+            b.setTitleColor(.white, for: .normal)
+            b.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
+            b.backgroundColor = UIColor(white: 1, alpha: 0.1)
+            b.layer.cornerRadius = 10
+            b.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+            b.addTarget(self, action: action, for: .touchUpInside)
+            return b
+        }
+
+        settingsButton.setTitle("⚙ " + tr("Настройки", "Settings"), for: .normal)
+        settingsButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+        settingsButton.setTitleColor(.white, for: .normal)
+        settingsButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
+        settingsButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        settingsButton.layer.cornerRadius = 10
+        settingsButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        settingsButton.translatesAutoresizingMaskIntoConstraints = false
+        settingsButton.addTarget(self, action: #selector(settingsTapped), for: .touchUpInside)
+        topBar.addSubview(settingsButton)
+
+        previewButton.setTitle(tr("Геймпад", "Gamepad") + " 🎮", for: .normal)
+        previewButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+        previewButton.setTitleColor(.white, for: .normal)
+        previewButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
+        previewButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        previewButton.layer.cornerRadius = 10
+        previewButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        previewButton.translatesAutoresizingMaskIntoConstraints = false
+        previewButton.addTarget(self, action: #selector(previewTapped), for: .touchUpInside)
+        topBar.addSubview(previewButton)
+
         let title = UILabel()
         title.text = "Control4Free"
         title.font = .systemFont(ofSize: 30, weight: .bold)
@@ -92,10 +134,24 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
         let guide = view.safeAreaLayoutGuide
         let preferredWidth = stack.widthAnchor.constraint(equalToConstant: 420)
         preferredWidth.priority = UILayoutPriority(750)
+
         NSLayoutConstraint.activate([
+            // Top bar
+            topBar.topAnchor.constraint(equalTo: guide.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            topBar.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            topBar.heightAnchor.constraint(equalToConstant: 50),
+
+            settingsButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 12),
+            settingsButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+
+            previewButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            previewButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+
+            // Scroll view
             scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: guide.topAnchor),
+            scroll.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             scroll.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
 
             container.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
@@ -111,6 +167,16 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate {
             stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24),
             preferredWidth,
         ])
+    }
+
+    @objc private func settingsTapped() {
+        let vc = SettingsViewController(app: app)
+        app.swap(to: vc)
+    }
+
+    @objc private func previewTapped() {
+        let vc = GamepadPreviewViewController(app: app)
+        app.swap(to: vc)
     }
 
     @objc private func connectTapped() {
