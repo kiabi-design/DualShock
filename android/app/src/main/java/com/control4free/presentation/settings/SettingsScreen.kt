@@ -1,6 +1,7 @@
 package com.control4free.presentation.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -124,13 +125,15 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) },
+                            interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Shooter (LMB=R2, RMB=L2)")
                         }
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) },
+                            interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Racing (только правый стик)")
                         }
@@ -178,19 +181,22 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.appLanguage == null,
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged(null) }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged(null) },
+                            interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Системный")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "ru",
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("ru") }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("ru") },
+                            interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Русский")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "en",
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("en") }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("en") },
+                            interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("English")
                         }
