@@ -49,8 +49,11 @@ final class InputManager {
     private var _gyroSteeringSmoothing: Double = 0.85  // low-pass filter (0-1)
     private var gyroSteeringZeroRoll: Double = 0      // calibrated zero offset
     private var gyroSteeringLastLX: Double = 128      // smoothed output
+    private var gyroSteeringCurrentAngle: Double?     // latest wheel angle (for calibration)
 
     // Public getters
+    /// Called when gyro steering is switched from the on-screen button.
+    var onGyroSteeringChange: ((Bool) -> Void)?
     var isGyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringSensitivity: Double { _gyroSteeringSensitivity }
@@ -97,7 +100,7 @@ final class InputManager {
         _gyroSteeringSensitivity = defaults.object(forKey: "gyroSteeringSensitivity") != nil ? defaults.double(forKey: "gyroSteeringSensitivity") : 1.0
         _gyroSteeringDeadzone = defaults.object(forKey: "gyroSteeringDeadzone") != nil ? defaults.double(forKey: "gyroSteeringDeadzone") : 0.05
         _gyroSteeringSmoothing = defaults.object(forKey: "gyroSteeringSmoothing") != nil ? defaults.double(forKey: "gyroSteeringSmoothing") : 0.85
-        gyroSteeringZeroRoll = UserDefaults.standard.double(forKey: "gyroSteeringZeroRoll")
+        gyroSteeringZeroRoll = UserDefaults.standard.double(forKey: "gyroSteeringZeroAngle")
         if _gyroSteeringEnabled {
             startGyroSteering()
         }
@@ -108,11 +111,12 @@ final class InputManager {
         UserDefaults.standard.set(_gyroSteeringSensitivity, forKey: "gyroSteeringSensitivity")
         UserDefaults.standard.set(_gyroSteeringDeadzone, forKey: "gyroSteeringDeadzone")
         UserDefaults.standard.set(_gyroSteeringSmoothing, forKey: "gyroSteeringSmoothing")
-        UserDefaults.standard.set(gyroSteeringZeroRoll, forKey: "gyroSteeringZeroRoll")
+        UserDefaults.standard.set(gyroSteeringZeroRoll, forKey: "gyroSteeringZeroAngle")
     }
 
     func toggleGyroSteering() {
         _gyroSteeringEnabled.toggle()
+        onGyroSteeringChange?(_gyroSteeringEnabled)
         saveGyroSteeringSettings()
         if _gyroSteeringEnabled {
             startGyroSteering()
@@ -160,9 +164,9 @@ final class InputManager {
     }
 
     func calibrateGyroSteeringZero() {
-        // Capture current roll as zero point
-        if let attitude = motionManager?.deviceMotion?.attitude {
-            gyroSteeringZeroRoll = attitude.roll
+        // Current wheel angle becomes "straight"
+        if let angle = gyroSteeringCurrentAngle {
+            gyroSteeringZeroRoll = angle
             saveGyroSteeringSettings()
         }
     }
@@ -170,15 +174,13 @@ final class InputManager {
     private func startGyroSteering() {
         guard motionManager == nil else { return }
         let manager = CMMotionManager()
+        guard manager.isDeviceMotionAvailable else { return }
         manager.deviceMotionUpdateInterval = 1.0 / 60.0  // 60 Hz
         motionManager = manager
 
-        // Start device motion updates on a background queue
-        let queue = OperationQueue()
-        queue.name = "GyroSteeringQueue"
-        queue.maxConcurrentOperationCount = 1
-
-        manager.startDeviceMotionUpdates(using: .xMagneticNorthZVertical, to: queue) { [weak self] motion, error in
+        // Gravity only, no magnetometer needed. Delivered on the main queue so all input state
+        // is touched from one thread (the old background queue raced with touch input).
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
             guard let self = self, let motion = motion, self._gyroSteeringEnabled else { return }
             self.processGyroSteering(motion)
         }
@@ -187,39 +189,56 @@ final class InputManager {
     private func stopGyroSteering() {
         motionManager?.stopDeviceMotionUpdates()
         motionManager = nil
+        gyroSteeringCurrentAngle = nil
         // Reset left stick X to center when disabled
         gyroSteeringLastLX = 128
+        gyroSteeringInput.lx = 128
         mergeAndEmit()
     }
 
-    private func processGyroSteering(_ motion: CMDeviceMotion) {
-        // Get roll (tilt left/right). In landscape, this maps to left stick X.
-        // attitude.roll is in radians: -π to π
-        // Positive roll = tilt right, negative = tilt left
-        let rawRoll = motion.attitude.roll - gyroSteeringZeroRoll
+    /// Steering-wheel angle in radians (positive = turned right / clockwise as seen by the player),
+    /// taken from the gravity vector. The phone is held in landscape and rotated like a wheel, which is a
+    /// rotation around the screen normal; attitude.roll/pitch are NOT that angle (in landscape roll sits near
+    /// +-90 degrees, which pinned the wheel to one side) and they jump at +-180 degrees.
+    private func wheelAngle(from gravity: CMAcceleration) -> Double? {
+        let gx = gravity.x, gy = gravity.y
+        // Phone lying flat: no usable wheel angle
+        guard hypot(gx, gy) > 0.35 else { return nil }
+        // gx < 0 and gx > 0 are the two landscape orientations; the angle is mirrored between them
+        return gx < 0 ? atan2(-gy, -gx) : atan2(gy, gx)
+    }
 
-        // Apply deadzone
-        let absRoll = abs(rawRoll)
-        guard absRoll > _gyroSteeringDeadzone else {
-            // Within deadzone: smooth back to center
-            let center = 128.0
-            gyroSteeringLastLX = gyroSteeringLastLX * _gyroSteeringSmoothing + center * (1 - _gyroSteeringSmoothing)
-            gyroSteeringInput.lx = Int(gyroSteeringLastLX.rounded())
-            mergeAndEmit()
+    private func processGyroSteering(_ motion: CMDeviceMotion) {
+        guard let angle = wheelAngle(from: motion.gravity) else {
+            // Flat on a table: behave as centered
+            gyroSteeringCurrentAngle = nil
+            applySteering(target: 128)
             return
         }
+        gyroSteeringCurrentAngle = angle
 
-        // Map roll to left stick X range (-127 to +127 around center 128)
-        // Scale by sensitivity: at max sensitivity, ±30° (~0.52 rad) = full range
-        let maxRoll: Double = 0.52  // ~30 degrees
-        let clampedRoll = max(-maxRoll, min(maxRoll, rawRoll))
-        let normalized = clampedRoll / maxRoll  // -1 to 1
-        let targetLX = 128 + normalized * 127 * _gyroSteeringSensitivity
+        // Difference to the calibrated zero, wrapped into -pi...pi so crossing +-180 degrees can't flip the wheel
+        var rawRoll = angle - gyroSteeringZeroRoll
+        while rawRoll > .pi { rawRoll -= 2 * .pi }
+        while rawRoll < -.pi { rawRoll += 2 * .pi }
 
-        // Clamp and smooth
-        let clampedTarget = min(255, max(0, targetLX))
+        // Deadzone: remove it from the range so the wheel starts at 0 instead of jumping
+        let absRoll = abs(rawRoll)
+        guard absRoll > _gyroSteeringDeadzone else {
+            applySteering(target: 128)
+            return
+        }
+        let signedRoll = (rawRoll < 0 ? -1.0 : 1.0) * (absRoll - _gyroSteeringDeadzone)
+
+        // Full lock at ~30 degrees (scaled by sensitivity), symmetric around the center 128
+        let maxRoll: Double = 0.52
+        let normalized = max(-1.0, min(1.0, signedRoll / maxRoll * _gyroSteeringSensitivity))
+        applySteering(target: 128 + normalized * 127)
+    }
+
+    private func applySteering(target: Double) {
+        let clampedTarget = min(255, max(1, target))
         gyroSteeringLastLX = gyroSteeringLastLX * _gyroSteeringSmoothing + clampedTarget * (1 - _gyroSteeringSmoothing)
-
         gyroSteeringInput.lx = Int(gyroSteeringLastLX.rounded())
         mergeAndEmit()
     }
@@ -772,10 +791,15 @@ final class InputManager {
         merged.l2 = max(merged.l2, mouseInput.l2)
         merged.r2 = max(merged.r2, mouseInput.r2)
 
-        // Merge gyro steering: override left stick X when enabled and non-centered
-        if gyroSteeringEnabled && gyroSteeringInput.lx != 128 {
+        // Gyro steering replaces the left stick X axis (a physical gamepad stick that is deflected still wins).
+        // Left stick Y (throttle etc.) keeps coming from the other sources.
+        if gyroSteeringEnabled && gamepadInput.lx == 128 {
             merged.lx = gyroSteeringInput.lx
         }
+
+        // The GYRO on-screen button only toggles gyro locally. It is not a PS4 button, and sending its
+        // custom bit made the PS4 side answer with an error notice.
+        merged.buttons &= ~Kind.gyroToggle.bit
 
         onMergedInput?(merged)
     }
