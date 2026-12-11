@@ -105,7 +105,7 @@ dependencies {
     val koin_version = "3.5.6"
     implementation("io.insert-koin:koin-android:$koin_version")
     implementation("io.insert-koin:koin-androidx-compose:$koin_version")
-    implementation("io.insert-koin:koin-androidx-viewmodel:$koin_version")
+    // koin-androidx-viewmodel not available as separate artifact in 3.5.6
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
     // WebRTC - Stream fork (on Maven Central, same org.webrtc.* packages)

@@ -23,7 +23,6 @@ import com.control4free.presentation.keymapping.KeyMappingViewModel
 import com.control4free.presentation.padselect.PadSelectViewModel
 import com.control4free.presentation.settings.SettingsViewModel
 import kotlinx.serialization.json.Json
-import org.koin.androidx.viewmodel.viewModel
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
@@ -59,11 +58,11 @@ val appModule = module {
     single<PreferencesRepository> { PreferencesRepositoryImpl(androidContext()) }
 
     // ViewModels
-    viewModel { ConnectViewModel(get(), get(), get(), get()) }
-    viewModel { PadSelectViewModel(get(), get()) }
-    viewModel { ControllerViewModel(get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { KeyMappingViewModel(get(), get()) }
+    factory { ConnectViewModel(get(), get(), get(), get()) }
+    factory { PadSelectViewModel(get(), get()) }
+    factory { ControllerViewModel(get(), get(), get(), get(), get()) }
+    factory { SettingsViewModel(get(), get(), get(), get(), get(), get()) }
+    factory { KeyMappingViewModel(get(), get()) }
 }
 
 fun startKoin(context: Context) {
