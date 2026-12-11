@@ -1,5 +1,6 @@
 package com.control4free.domain.model
 
+import androidx.compose.ui.geometry.Size
 import kotlinx.serialization.Serializable
 
 /**
@@ -99,6 +100,9 @@ enum class Kind(
     GYRO_TOGGLE(0x200000, false, true, "GYRO", "Gyro Steering", 70f, 44f);
 
     fun isAnalog(): Boolean = this == L2 || this == R2
+
+    val baseSize: Size
+        get() = Size(baseWidth, baseHeight)
 
     fun defaultLayout(): ElementLayout = ElementLayout(
         cx = when (this) {

@@ -18,11 +18,12 @@ import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.http.contentType
+import io.ktor.http.header
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.asFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
@@ -546,9 +547,9 @@ class PS4Client(
         }
     }
 
-    // Stream WebRTC DataChannel.Observer.onMessage signature
-    override fun onMessage(dataChannel: DataChannel, buffer: ByteBuffer) {
-        val text = String(buffer.array())
+    // Stream WebRTC DataChannel.Observer.onMessage signature (matches Google WebRTC)
+    override fun onMessage(buffer: org.webrtc.DataChannel.Buffer) {
+        val text = String(buffer.data.array())
         handle(text)
     }
 

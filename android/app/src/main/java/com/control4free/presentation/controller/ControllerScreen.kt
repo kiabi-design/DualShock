@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -142,7 +143,7 @@ fun ControllerScreen(
                 // Draw all controls
                 Kind.values().forEach { kind ->
                     val elementLayout = layout[kind] ?: return@forEach
-                    if (!elementLayout.visible) return@forEach
+                    if (elementLayout.visible == false) return@forEach
 
                     val baseSize = kind.baseSize
                     val size = Size(baseSize.width * elementLayout.scale, baseSize.height * elementLayout.scale)
