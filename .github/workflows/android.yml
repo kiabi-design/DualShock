@@ -39,8 +39,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Debug - Show SettingsScreen.kt
-        run: head -50 app/src/main/java/com/control4free/presentation/settings/SettingsScreen.kt
+      - name: Debug - Git info
+        run: |
+          echo "=== Git remote ==="
+          git remote -v
+          echo "=== Git log ==="
+          git log --oneline -3
+          echo "=== Current commit ==="
+          git rev-parse HEAD
+          echo "=== File content ==="
+          head -30 app/src/main/java/com/control4free/presentation/settings/SettingsScreen.kt
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
