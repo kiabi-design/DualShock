@@ -98,7 +98,7 @@ enum class Kind(
     RIGHT_STICK(0, true, false, "", "Right stick", 140f, 140f),
     GYRO_TOGGLE(0x200000, false, true, "GYRO", "Gyro Steering", 70f, 44f);
 
-    val isAnalog: Boolean = this == L2 || this == R2
+    fun isAnalog(): Boolean = this == L2 || this == R2
 
     val defaultLayout: ElementLayout = ElementLayout(
         cx = when (this) {

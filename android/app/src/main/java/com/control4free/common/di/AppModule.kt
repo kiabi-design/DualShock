@@ -23,7 +23,7 @@ import com.control4free.presentation.keymapping.KeyMappingViewModel
 import com.control4free.presentation.padselect.PadSelectViewModel
 import com.control4free.presentation.settings.SettingsViewModel
 import kotlinx.serialization.json.Json
-import org.koin.androidx.compose.composeContext
+import org.koin.android.context.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.parameter.get
@@ -48,19 +48,19 @@ val appModule = module {
     single<DiscoveryRepository> { DiscoveryRepositoryImpl() }
 
     // Input
-    single<InputRepository> { InputRepositoryImpl(composeContext(), get()) }
+    single<InputRepository> { InputRepositoryImpl(androidContext(), get()) }
 
     // Haptics
-    single<HapticsRepository> { HapticsRepositoryImpl(composeContext()) }
+    single<HapticsRepository> { HapticsRepositoryImpl(androidContext()) }
 
     // QR
-    single<QRRepository> { QRRepositoryImpl(composeContext()) }
+    single<QRRepository> { QRRepositoryImpl(androidContext()) }
 
     // Layout
-    single<LayoutRepository> { LayoutRepositoryImpl(composeContext(), get()) }
+    single<LayoutRepository> { LayoutRepositoryImpl(androidContext(), get()) }
 
     // Preferences
-    single<PreferencesRepository> { PreferencesRepositoryImpl(composeContext()) }
+    single<PreferencesRepository> { PreferencesRepositoryImpl(androidContext()) }
 
     // ViewModels - correct number of arguments per constructor
     factory { ConnectViewModel(get(), get(), get(), get()) }

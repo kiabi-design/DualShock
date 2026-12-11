@@ -100,7 +100,7 @@ class InputRepositoryImpl(
 
     // Key mapping
     private val _keyMapping = MutableStateFlow<Map<String, Kind>>(emptyMap())
-    override val keyMapping: Flow<Map<String, Kind>> = _keyMapping.asStateFlow()
+    override val keyMapping: Flow<Map<String, Kind>> = _keyMapping
     private var _keyMappingMap = mutableMapOf<String, Kind>()
 
     // Mouse mode

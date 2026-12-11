@@ -6,24 +6,31 @@ import com.control4free.domain.model.PadInfo
 import com.control4free.domain.model.PadState
 import com.control4free.domain.model.RPCError
 import com.control4free.domain.repository.PS4Repository
+import io.ktor.client.*
+import io.ktor.client.engine.android.*
+import io.ktor.client.plugins.*
+import io.ktor.client.plugins.timeout.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.webrtc.*
 import java.net.URL
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Android implementation of PS4 WebRTC client.
+ * Android implementation of PS4 WebRTC client using Stream WebRTC.
  * Mirrors the iOS PS4Client.swift logic exactly.
  */
 class PS4Client(
@@ -110,19 +117,20 @@ class PS4Client(
 
     override suspend fun testConnection(host: String): Result<String> = coroutineScope {
         val url = "http://$host/"
-        try {
-            val client = io.ktor.client.HttpClient(io.ktor.client.engine.android.Android) {
-                install(io.ktor.client.plugins.HttpTimeout) {
-                    requestTimeoutMillis = 5000
-                    connectTimeoutMillis = 5000
-                }
+        val client = HttpClient(Android) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 5000
+                connectTimeoutMillis = 5000
             }
+        }
+        try {
             val response = client.get<String>(url)
-            client.close()
             val version = extractVersion(response) ?: "OK"
             Result.success("PS4 доступна (v$version)")
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            client.close()
         }
     }
 
@@ -173,9 +181,10 @@ class PS4Client(
         setState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
 
         val config = PeerConnection.RTCConfiguration().apply {
-            sdpSemantics = SdpSemantics.UNIFIED_PLAN
+            // Stream WebRTC uses SdpSemantics directly on RTCConfiguration
             iceServers = emptyList()  // ICE-lite: PS4 provides host candidate
         }
+        // For Stream WebRTC, SdpSemantics is set differently or defaults to unified plan
         val constraints = MediaConstraints()
         pc = factory.createPeerConnection(config, constraints, this)
         if (pc == null) {
@@ -183,15 +192,18 @@ class PS4Client(
             return
         }
 
+        // Stream WebRTC DataChannel.Init uses different property names
         val controlConfig = DataChannel.Init().apply {
-            isNegotiated = true
+            // In Stream WebRTC: negotiated, ordered, maxRetransmits
+            // isNegotiated -> negotiated, isOrdered -> ordered
+            negotiated = true
             id = 0
-            isOrdered = true
+            ordered = true
         }
         val inputConfig = DataChannel.Init().apply {
-            isNegotiated = true
+            negotiated = true
             id = 1
-            isOrdered = false
+            ordered = false
             maxRetransmits = 0
         }
 
@@ -242,8 +254,8 @@ class PS4Client(
 
     private fun doInitialGetThenPost(offer: String, id: Int) {
         val getUrl = "http://$host/"
-        val client = io.ktor.client.HttpClient(io.ktor.client.engine.android.Android) {
-            install(io.ktor.client.plugins.HttpTimeout) {
+        val client = HttpClient(Android) {
+            install(HttpTimeout) {
                 requestTimeoutMillis = 6000
             }
         }
@@ -264,15 +276,15 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val url = "http://$host/rtc"
-        val client = io.ktor.client.HttpClient(io.ktor.client.engine.android.Android) {
-            install(io.ktor.client.plugins.HttpTimeout) {
+        val client = HttpClient(Android) {
+            install(HttpTimeout) {
                 requestTimeoutMillis = 6000
             }
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val response = client.post<String>(url) {
-                    contentType(io.ktor.http.ContentType("application/sdp"))
+                    contentType(ContentType.Application.Sdp)
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
@@ -368,13 +380,15 @@ class PS4Client(
     }
 
     private fun send(text: String, channel: DataChannel?) {
-        if (channel?.state() == DataChannel.State.OPEN) {
-            channel.sendData(DataChannel.Buffer(text.toByteArray(), false))
+        if (channel?.state == DataChannel.State.OPEN) {
+            // Stream WebRTC sendData expects ByteBuffer
+            val buffer = ByteBuffer.wrap(text.toByteArray())
+            channel.sendData(buffer)
         }
     }
 
     private suspend fun request(method: String, params: List<Int>): Result<Any?> {
-        if (controlChannel?.state() != DataChannel.State.OPEN) {
+        if (controlChannel?.state != DataChannel.State.OPEN) {
             return Result.failure(RPCError(0, "Not connected"))
         }
         val id = nextId.incrementAndGet()
@@ -390,7 +404,7 @@ class PS4Client(
 
     private fun flush() {
         if (!ready || wantedPad == null) return
-        if (inputChannel?.state() != DataChannel.State.OPEN) return
+        if (inputChannel?.state != DataChannel.State.OPEN) return
 
         inputSeq++
         val s = desired
@@ -518,24 +532,25 @@ class PS4Client(
 
     // MARK: - DataChannel.Observer (Stream WebRTC API)
 
-    override fun onStateChange(channel: DataChannel, state: DataChannel.State) {
+    // Stream WebRTC DataChannel.Observer.onStateChange has different signature
+    override fun onStateChange(channel: DataChannel) {
+        // State is accessed via channel.state property
         if (channel == controlChannel || channel == inputChannel) {
-            if (state == DataChannel.State.OPEN) {
-                if (controlChannel?.state() == DataChannel.State.OPEN &&
-                    inputChannel?.state() == DataChannel.State.OPEN) {
+            if (channel.state == DataChannel.State.OPEN) {
+                if (controlChannel?.state == DataChannel.State.OPEN &&
+                    inputChannel?.state == DataChannel.State.OPEN) {
                     peerReady()
                 }
-            } else if (state == DataChannel.State.CLOSED) {
+            } else if (channel.state == DataChannel.State.CLOSED) {
                 fail("Соединение закрыто")
             }
         }
     }
 
-    override fun onMessage(channel: DataChannel, buffer: DataChannel.Buffer) {
-        if (!buffer.binary) {
-            val text = String(buffer.data)
-            handle(text)
-        }
+    override fun onMessage(channel: DataChannel, buffer: ByteBuffer) {
+        // Stream WebRTC passes ByteBuffer directly
+        val text = String(buffer.array())
+        handle(text)
     }
 
     // MARK: - PeerConnection.Observer (stubs)

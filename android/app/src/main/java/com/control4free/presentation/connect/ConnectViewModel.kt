@@ -15,7 +15,7 @@ sealed interface ConnectUiState {
     data class Idle(val savedHost: String?) : ConnectUiState
     data class Connecting(val host: String) : ConnectUiState
     data class Testing(val host: String) : ConnectUiState
-    data class Scanning : ConnectUiState
+    object Scanning : ConnectUiState
     data class Success(val host: String) : ConnectUiState
     data class Error(val message: String) : ConnectUiState
     data class QrScanned(val url: String) : ConnectUiState

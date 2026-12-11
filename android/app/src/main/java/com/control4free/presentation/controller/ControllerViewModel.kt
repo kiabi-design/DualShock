@@ -28,7 +28,7 @@ sealed interface ControllerUiState {
     ) : ControllerUiState
 
     data class Disconnected(val message: String) : ControllerUiState
-    data class PadLost : ControllerUiState
+    object PadLost : ControllerUiState
 }
 
 class ControllerViewModel(

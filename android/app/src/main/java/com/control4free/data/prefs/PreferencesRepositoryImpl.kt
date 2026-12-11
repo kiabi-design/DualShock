@@ -4,7 +4,6 @@ import android.content.Context
 import com.control4free.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Preferences repository using SharedPreferences.
@@ -15,16 +14,16 @@ class PreferencesRepositoryImpl(private val context: Context) : PreferencesRepos
     private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
 
     private val _host = MutableStateFlow(prefs.getString("host", "") ?: "")
-    override val host: Flow<String> = _host.asStateFlow()
+    override val host: Flow<String> = _host
 
     private val _tapHapticsEnabled = MutableStateFlow(prefs.getBoolean("tapHaptics", true))
-    override val tapHapticsEnabled: Flow<Boolean> = _tapHapticsEnabled.asStateFlow()
+    override val tapHapticsEnabled: Flow<Boolean> = _tapHapticsEnabled
 
     private val _globalOpacity = MutableStateFlow(prefs.getFloat("globalOpacity", 1f))
-    override val globalOpacity: Flow<Float> = _globalOpacity.asStateFlow()
+    override val globalOpacity: Flow<Float> = _globalOpacity
 
     private val _appLanguage = MutableStateFlow(prefs.getString("appLanguage", null))
-    override val appLanguage: Flow<String?> = _appLanguage.asStateFlow()
+    override val appLanguage: Flow<String?> = _appLanguage
 
     override suspend fun setHost(host: String) {
         prefs.edit().putString("host", host).apply()

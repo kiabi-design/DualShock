@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 sealed interface KeyMappingUiState {
     data class Ready(val mappings: List<MappingItem>) : KeyMappingUiState
     data class Editing(val keyCode: String, val currentKind: Kind?) : KeyMappingUiState
-    data class Adding : KeyMappingUiState
+    object Adding : KeyMappingUiState
 }
 
 data class MappingItem(val keyCode: String, val kind: Kind, val displayName: String)
