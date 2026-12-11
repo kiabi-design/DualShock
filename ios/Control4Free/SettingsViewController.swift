@@ -117,7 +117,7 @@ final class SettingsViewController: UIViewController {
     private func buildTopBar() {
         topBar.backgroundColor = Theme.surfaceElevated.withAlphaComponent(0.92)
         topBar.layer.borderWidth = 1 / UIScreen.main.scale
-        topBar.layer.borderColor = Theme.border.cgColor
+        topBar.layer.borderColor = Theme.border
         topBar.translatesAutoresizingMaskIntoConstraints = false
 
         let backBtn = UIButton(type: .system)
@@ -166,7 +166,7 @@ final class SettingsViewController: UIViewController {
         btn.backgroundColor = Theme.surface.withAlphaComponent(0.5)
         btn.layer.cornerRadius = 16
         btn.layer.borderWidth = 1 / UIScreen.main.scale
-        btn.layer.borderColor = Theme.border.cgColor
+        btn.layer.borderColor = Theme.border
         btn.widthAnchor.constraint(equalToConstant: 32).isActive = true
         btn.heightAnchor.constraint(equalToConstant: 32).isActive = true
         btn.addTarget(self, action: action, for: .touchUpInside)
@@ -188,7 +188,7 @@ final class SettingsViewController: UIViewController {
             textField.backgroundColor = Theme.surface
             textField.layer.cornerRadius = 12
             textField.layer.borderWidth = 1 / UIScreen.main.scale
-            textField.layer.borderColor = Theme.border.cgColor
+            textField.layer.borderColor = Theme.border
             textField.textColor = Theme.textPrimary
             textField.font = .systemFont(ofSize: 14)
             textField.leftView?.tintColor = Theme.textTertiary
@@ -389,7 +389,7 @@ final class SettingsViewController: UIViewController {
         card.backgroundColor = Theme.surface
         card.layer.cornerRadius = 16
         card.layer.borderWidth = 1 / UIScreen.main.scale
-        card.layer.borderColor = Theme.border.cgColor
+        card.layer.borderColor = Theme.border
         card.clipsToBounds = true
         return card
     }
@@ -728,7 +728,7 @@ final class SettingsViewController: UIViewController {
         label.backgroundColor = Theme.surface
         label.layer.cornerRadius = 20
         label.layer.borderWidth = 1 / UIScreen.main.scale
-        label.layer.borderColor = Theme.border.cgColor
+        label.layer.borderColor = Theme.border
         label.clipsToBounds = true
         label.alpha = 0
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -775,7 +775,7 @@ extension SettingsViewController: UISearchBarDelegate {
                         if let rowView = row as? RowView {
                             let match = query.isEmpty || rowView.searchableText.lowercased().contains(query)
                             rowView.isHidden = !match
-                            if match { visibleCount++ }
+                            if match { visibleCount += 1 }
                         }
                     }
                 }
