@@ -2,6 +2,8 @@ package com.control4free.data.network
 
 import com.control4free.domain.repository.DiscoveryRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -19,7 +21,7 @@ class DiscoveryRepositoryImpl : DiscoveryRepository {
     companion object {
         const val PORT = 4264
         const val LAUNCHER_HEADER = "X-Control4Free-Launcher"
-        const val TIMEOUT_MS = 1500
+        const val TIMEOUT_MS = 1500L
     }
 
     override suspend fun scan(): Result<String> = withContext(Dispatchers.IO) {
@@ -36,7 +38,7 @@ class DiscoveryRepositoryImpl : DiscoveryRepository {
         for ((base, own) in networks) {
             for (last in 1..254) {
                 if (last != own) {
-                    val ip = base | last
+                    val ip = base or last
                     val ipStr = formatIp(ip)
                     targets.add("$ipStr:$PORT")
                 }
@@ -45,7 +47,7 @@ class DiscoveryRepositoryImpl : DiscoveryRepository {
 
         // Fire all requests concurrently
         val results = targets.map { target ->
-            kotlinx.coroutines.async(Dispatchers.IO) {
+            async(Dispatchers.IO) {
                 val url = "http://$target/api/status"
                 val request = okhttp3.Request.Builder()
                     .url(url)
@@ -67,7 +69,7 @@ class DiscoveryRepositoryImpl : DiscoveryRepository {
             }
         }.awaitAll()
 
-        client.connectionPool().evictAll()
+        client.connectionPool.evictAll()
 
         val found = results.find { it != null } ?: ""
         Result.success(found)
@@ -86,7 +88,7 @@ class DiscoveryRepositoryImpl : DiscoveryRepository {
                 for (addr in addresses) {
                     if (addr is java.net.Inet4Address) {
                         val ip = ipToInt(addr)
-                        val base = ip and 0xFFFFFF00
+                        val base = ip and 0xFFFFFF00.toInt()
                         val own = ip and 0xFF
                         result.add(base to own)
                     }
