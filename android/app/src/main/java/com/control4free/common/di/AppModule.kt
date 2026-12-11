@@ -26,11 +26,11 @@ import kotlinx.serialization.json.Json
 import org.koin.android.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
-import org.koin.core.module.module
-import org.koin.core.module.single
-import org.koin.core.module.factory
-import org.koin.core.parameter.get
 import org.koin.core.qualifier.named
+import org.koin.dsl.module
+import org.koin.dsl.single
+import org.koin.dsl.factory
+import org.koin.dsl.get
 import org.webrtc.PeerConnectionFactory
 
 val appModule = module {
