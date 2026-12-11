@@ -10,19 +10,19 @@ import io.ktor.client.*
 import io.ktor.client.engine.android.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.timeout.HttpTimeout
-import io.ktor.client.request.*
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.contentType
+import io.ktor.client.request.header
+import io.ktor.client.request.setBody
+import io.ktor.client.request.url
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.http.contentType
-import io.ktor.http.header
 import io.ktor.serialization.kotlinx.json.*
-import io.ktor.util.setBody
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.receiveAsFlow
+import kotlinx.coroutines.channels.asFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
@@ -54,13 +54,13 @@ class PS4Client(
     override val rtt = _rtt.asStateFlow()
 
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.receiveAsFlow()
+    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.asFlow()
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.receiveAsFlow()
+    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.asFlow()
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.receiveAsFlow()
+    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.asFlow()
 
     // Connection state
     private var host = ""
@@ -546,8 +546,8 @@ class PS4Client(
         }
     }
 
-    override fun onMessage(buffer: ByteBuffer) {
-        // Stream WebRTC passes ByteBuffer directly
+    // Stream WebRTC DataChannel.Observer.onMessage signature
+    override fun onMessage(dataChannel: DataChannel, buffer: ByteBuffer) {
         val text = String(buffer.array())
         handle(text)
     }
