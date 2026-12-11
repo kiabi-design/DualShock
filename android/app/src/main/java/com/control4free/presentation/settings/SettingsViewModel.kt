@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlin.Triple
 
 data class SettingsUiState(
     val host: String = "",
@@ -62,7 +61,7 @@ class SettingsViewModel(
                 inputRepository.connectedKeyboard,
                 inputRepository.connectedMouse
             ) { host: String, rtt: Int, gamepad: String?, keyboard: Boolean, mouse: Boolean ->
-                Triple(host, rtt, gamepad, keyboard, mouse)
+                Combined1(host, rtt, gamepad, keyboard, mouse)
             }
 
             // Combine next 3 flows
@@ -71,7 +70,7 @@ class SettingsViewModel(
                 inputRepository.mouseMode,
                 preferencesRepository.globalOpacity
             ) { gyroEnabled: Boolean, mouseMode: InputRepository.MouseMode, opacity: Float ->
-                Triple(gyroEnabled, mouseMode, opacity)
+                Combined2(gyroEnabled, mouseMode, opacity)
             }
 
             // Combine last 3 flows
@@ -80,28 +79,48 @@ class SettingsViewModel(
                 layoutRepository.layout,
                 inputRepository.keyMapping
             ) { lang: String?, layout: Map<Kind, ElementLayout>, keyMapping: Map<String, Kind> ->
-                Triple(lang, layout, keyMapping)
+                Combined3(lang, layout, keyMapping)
             }
 
             // Combine all three intermediate results
-            combine(combined1, combined2, combined3) { (host, rtt, gamepad, keyboard, mouse),
-                (gyroEnabled, mouseMode, opacity), (lang, layout, keyMapping) ->
+            combine(combined1, combined2, combined3) { c1, c2, c3 ->
                 _uiState.value = _uiState.value.copy(
-                    host = host,
-                    rtt = rtt.takeIf { it > 0 },
-                    hasGamepad = gamepad != null,
-                    hasKeyboard = keyboard,
-                    hasMouse = mouse,
-                    gyroEnabled = gyroEnabled,
-                    mouseMode = mouseMode,
-                    globalOpacity = opacity,
-                    appLanguage = lang,
-                    layout = layout,
-                    keyMapping = keyMapping
+                    host = c1.host,
+                    rtt = c1.rtt.takeIf { it > 0 },
+                    hasGamepad = c1.gamepad != null,
+                    hasKeyboard = c1.keyboard,
+                    hasMouse = c1.mouse,
+                    gyroEnabled = c2.gyroEnabled,
+                    mouseMode = c2.mouseMode,
+                    globalOpacity = c2.opacity,
+                    appLanguage = c3.lang,
+                    layout = c3.layout,
+                    keyMapping = c3.keyMapping
                 )
             }.collect()
         }
     }
+
+    // Data classes for intermediate combine results
+    private data class Combined1(
+        val host: String,
+        val rtt: Int,
+        val gamepad: String?,
+        val keyboard: Boolean,
+        val mouse: Boolean
+    )
+
+    private data class Combined2(
+        val gyroEnabled: Boolean,
+        val mouseMode: InputRepository.MouseMode,
+        val opacity: Float
+    )
+
+    private data class Combined3(
+        val lang: String?,
+        val layout: Map<Kind, ElementLayout>,
+        val keyMapping: Map<String, Kind>
+    )
 
     fun onHostChanged(host: String) {
         _uiState.value = _uiState.value.copy(host = host)
