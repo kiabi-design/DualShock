@@ -39,6 +39,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Debug - Show SettingsScreen.kt
+        run: head -50 app/src/main/java/com/control4free/presentation/settings/SettingsScreen.kt
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
