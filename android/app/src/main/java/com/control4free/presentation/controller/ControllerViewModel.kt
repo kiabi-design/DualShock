@@ -13,6 +13,7 @@ import com.control4free.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -80,7 +81,7 @@ class ControllerViewModel(
                     ps4Repository.padLost.map { true }, // Convert Flow<Unit> to Flow<Boolean>
                     ps4Repository.rumble
                 ) { state, pads, rtt, padLostTriggered, rumble -> Combined1(state, pads, rtt, padLostTriggered, rumble) },
-                inputRepository.connectedGamepad,
+                inputRepository.connectedGamepad.map { it != null && it.isNotEmpty() },
                 inputRepository.connectedKeyboard,
                 layoutRepository.layout,
                 preferencesRepository.globalOpacity
@@ -171,7 +172,10 @@ class ControllerViewModel(
         val wasPressed = (previousButtons and gyroBit) != 0
         val isPressed = (state.buttons and gyroBit) != 0
         if (!wasPressed && isPressed) {
-            viewModelScope.launch { inputRepository.setGyroSteeringEnabled(!inputRepository.gyroSteeringEnabled.first()) }
+            viewModelScope.launch {
+                val currentGyro = inputRepository.gyroSteeringEnabled.first()
+                inputRepository.setGyroSteeringEnabled(!currentGyro)
+            }
         }
 
         previousButtons = state.buttons
@@ -207,7 +211,9 @@ class ControllerViewModel(
     }
 
     fun commitLayout() {
-        (_uiState.value as? ControllerUiState.Connected)?.layout?.let { layoutRepository.save(it) }
+        viewModelScope.launch {
+            (_uiState.value as? ControllerUiState.Connected)?.layout?.let { layoutRepository.save(it) }
+        }
     }
 
     fun hideSelected() {
@@ -231,7 +237,7 @@ class ControllerViewModel(
     }
 
     fun resetLayout() {
-        layoutRepository.reset()
+        viewModelScope.launch { layoutRepository.reset() }
     }
 
     fun flipPanel() {

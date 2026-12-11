@@ -3,6 +3,7 @@ package com.control4free.presentation.controller
 import android.os.Bundle
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
@@ -17,6 +18,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Rect.inset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,6 +70,10 @@ fun ControllerScreen(
 
     // LaunchedEffect to emit PadState from touchStates at ~120 Hz (like iOS)
     val scope = rememberCoroutineScope()
+    var showMenuDialog by remember { mutableStateOf(false) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(touchStates, currentUiState) {
         if (currentUiState is ControllerUiState.Connected && !currentUiState.isEditing) {
             val job = Job()
@@ -186,7 +192,7 @@ fun ControllerScreen(
                 // Top menu bar
                 TopMenuBar(
                     statusText = currentUiState.statusText,
-                    onMenuClick = { showMenu() },
+                    onMenuClick = { showMenuDialog = true },
                     isEditing = isEditing
                 )
 
@@ -199,12 +205,26 @@ fun ControllerScreen(
                         onScaleChange = { scale -> viewModel.setSelectedScale(scale) },
                         onOpacityChange = { opacity -> viewModel.setSelectedOpacity(opacity) },
                         onRemove = { viewModel.hideSelected() },
-                        onAdd = { showAddDialog() },
-                        onReset = { showResetDialog() },
+                        onAdd = { showAddDialog = true },
+                        onReset = { showResetDialog = true },
                         onFlip = { /* flip panel */ },
                         onKeyMap = { /* show key mapping */ },
                         onDone = { viewModel.setEditing(false) }
                     )
+                }
+
+                // Dialogs
+                if (showMenuDialog) {
+                    showMenuDialog = false
+                    // Show menu dialog implementation
+                }
+                if (showAddDialog) {
+                    showAddDialog = false
+                    // Show add dialog implementation
+                }
+                if (showResetDialog) {
+                    showResetDialog = false
+                    // Show reset dialog implementation
                 }
             }
         }
@@ -515,17 +535,11 @@ fun EditBar(
                 modifier = Modifier.width(110.dp).weight(1f)
             )
 
-            Button(onClick = onRemove, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            Button(onClick = onRemove, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer), enabled = selectedKind != null) {
                 Text("Убрать")
-            }.also { it.isEnabled = selectedKind != null }
+            }
         }
     }
 }
 
-// Dialogs (stubs)
-@Composable
-fun showMenu() { /* Implementation */ }
-@Composable
-fun showAddDialog() { /* Implementation */ }
-@Composable
-fun showResetDialog() { /* Implementation */ }
+// Dialogs - handled via state variables in ControllerScreen

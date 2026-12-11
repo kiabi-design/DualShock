@@ -46,7 +46,7 @@ class KeyMappingViewModel(
     }
 
     fun onAddClick() {
-        _uiState.value = KeyMappingUiState.Adding()
+        _uiState.value = KeyMappingUiState.Adding
     }
 
     fun onKindSelected(keyCode: String, kind: Kind?) {

@@ -18,6 +18,7 @@ import io.ktor.client.request.contentType
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.*
 import io.ktor.http.ContentType
+import io.ktor.http.HttpTimeout
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -537,11 +538,11 @@ class PS4Client(
     // Stream WebRTC DataChannel.Observer.onStateChange has no parameters
     override fun onStateChange() {
         // Check state of both channels
-        if (controlChannel?.state == DataChannel.State.OPEN &&
-            inputChannel?.state == DataChannel.State.OPEN) {
+        if (controlChannel?.state() == DataChannel.State.OPEN &&
+            inputChannel?.state() == DataChannel.State.OPEN) {
             peerReady()
-        } else if (controlChannel?.state == DataChannel.State.CLOSED ||
-                   inputChannel?.state == DataChannel.State.CLOSED) {
+        } else if (controlChannel?.state() == DataChannel.State.CLOSED ||
+                   inputChannel?.state() == DataChannel.State.CLOSED) {
             fail("Соединение закрыто")
         }
     }
@@ -570,6 +571,4 @@ class PS4Client(
     override fun onDataChannel(channel: DataChannel) {}
     override fun onRenegotiationNeeded() {}
     override fun onAddTrack(receiver: RtpReceiver, streams: Array<MediaStream>) {}
-    override fun onTrackRemoved(receiver: RtpReceiver) {}
-    override fun onInterestingUsage(pattern: Int) {}
 }

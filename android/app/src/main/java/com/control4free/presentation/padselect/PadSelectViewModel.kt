@@ -24,7 +24,7 @@ class PadSelectViewModel(
     private val ps4Repository: PS4Repository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow<PadSelectUiState>(PadSelectUiState.Loading())
+    private val _uiState = MutableStateFlow<PadSelectUiState>(PadSelectUiState.Loading)
     val uiState = _uiState.asStateFlow()
 
     init {
@@ -44,7 +44,7 @@ class PadSelectViewModel(
                     is com.control4free.domain.model.ClientState.Connected -> {
                         PadSelectUiState.Ready(pads)
                     }
-                    else -> PadSelectUiState.Loading()
+                    else -> PadSelectUiState.Loading
                 }
             }.collect { _uiState.value = it }
         }

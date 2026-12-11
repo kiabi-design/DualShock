@@ -68,7 +68,7 @@ fun PadSelectScreen(
                                     .weight(1f)
                                     .height(110.dp),
                                 colors = CardDefaults.cardColors(containerColor = color),
-                                onClick = if (enabled) { viewModel.onPadClick(index) } else null,
+                                onClick = if (enabled) { viewModel.onPadClick(index) } else {},
                                 enabled = enabled
                             ) {
                                 Column(

@@ -1,16 +1,22 @@
 package com.control4free.presentation.keymapping
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
+import androidx.compose.material3.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,12 +28,13 @@ fun KeyMappingScreen(
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentUiState = uiState // Local copy for smart casting
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Клавиатура") },
-                navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, "") } },
+                navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "") } },
                 actions = {
                     TextButton(onClick = { viewModel.onResetClick() }) { Text("Сброс") }
                 },
@@ -36,7 +43,7 @@ fun KeyMappingScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
-        when (uiState) {
+        when (currentUiState) {
             is KeyMappingUiState.Ready -> {
                 Column(
                     modifier = Modifier
@@ -52,7 +59,7 @@ fun KeyMappingScreen(
                         contentPadding = PaddingValues(0.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(uiState.mappings) { item ->
+                        items(currentUiState.mappings) { item ->
                             MappingRow(
                                 item = item,
                                 onEdit = { viewModel.onEditClick(item.keyCode, item.kind) },
@@ -73,9 +80,9 @@ fun KeyMappingScreen(
             }
             is KeyMappingUiState.Editing -> {
                 KeyPickerDialog(
-                    keyCode = uiState.keyCode,
-                    currentKind = uiState.currentKind,
-                    onConfirm = { kind -> viewModel.onKindSelected(uiState.keyCode, kind) },
+                    keyCode = currentUiState.keyCode,
+                    currentKind = currentUiState.currentKind,
+                    onConfirm = { kind -> viewModel.onKindSelected(currentUiState.keyCode, kind) },
                     onCancel = { viewModel.onDone() }
                 )
             }
@@ -109,8 +116,8 @@ fun MappingRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = item.displayName, fontWeight = FontWeight.Medium)
-            Text(text = item.kind.titleKey, color = MaterialTheme.colorScheme.primary)
+            Text(item.displayName, fontWeight = FontWeight.Medium)
+            Text(item.kind.titleKey, color = MaterialTheme.colorScheme.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit) { Text("Изменить") }
                 TextButton(onClick = onDelete) { Text("Удалить") }
@@ -158,7 +165,7 @@ fun KeyPickerDialog(
                             if (selectedKind == kind) {
                                 Spacer(modifier = Modifier.weight(1f))
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = Icons.Filled.Check,
                                     contentDescription = "",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -181,7 +188,7 @@ fun KeyPickerDialog(
                         if (selectedKind == null) {
                             Spacer(modifier = Modifier.weight(1f))
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = Icons.Filled.Check,
                                 contentDescription = "",
                                 tint = MaterialTheme.colorScheme.primary
                             )
