@@ -20,13 +20,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.control4free.R
 import com.control4free.domain.model.ClientState
 import com.control4free.presentation.connect.ConnectUiState
 
 @Composable
 fun ConnectScreen(
-    viewModel: ConnectViewModel = hiltViewModel(),
+    viewModel: ConnectViewModel = viewModel(),
     onNavigateToController: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToPreview: () -> Unit

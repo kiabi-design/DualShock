@@ -2,9 +2,11 @@ package com.control4free.presentation.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.control4free.domain.repository.InputRepository
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
@@ -28,7 +31,7 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Настройки") },
-                navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, "") } },
+                navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, contentDescription = "") } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -54,7 +57,7 @@ fun SettingsScreen(
 
                     OutlinedTextField(
                         value = uiState.host,
-                        onValueChange = { viewModel.onHostChanged(it) },
+                        onValueChange = { newHost -> viewModel.onHostChanged(newHost) },
                         label = { Text("IP:порт PS4") },
                         placeholder = { Text("192.168.1.20:4264") },
                         modifier = Modifier.fillMaxWidth()
@@ -67,8 +70,8 @@ fun SettingsScreen(
                         OutlinedButton(onClick = { viewModel.onGenerateQr() }) { Text("QR-код") }
                     }
 
-                    uiState.rtt?.let { rtt ->
-                        Text("Пинг: $rtt мс", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    uiState.rtt?.let { rttValue ->
+                        Text("Пинг: $rttValue мс", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -98,13 +101,13 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text("Гиро-руль (наклон телефона → левый стик)")
-                        Switch(checked = uiState.gyroEnabled, onCheckedChange = { viewModel.onGyroEnabledChanged(it) })
+                        Switch(checked = uiState.gyroEnabled, onCheckedChange = { enabled -> viewModel.onGyroEnabledChanged(enabled) })
                     }
                     if (uiState.gyroEnabled) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        SliderRow("Чувствительность", uiState.gyroSensitivity, 0.1, 3.0) { viewModel.onGyroSensitivityChanged(it) }
-                        SliderRow("Мёртвая зона", uiState.gyroDeadzone, 0.0, 0.3) { viewModel.onGyroDeadzoneChanged(it) }
-                        SliderRow("Сглаживание", uiState.gyroSmoothing, 0.0, 0.99) { viewModel.onGyroSmoothingChanged(it) }
+                        SliderRow("Чувствительность", uiState.gyroSensitivity, 0.1, 3.0) { value -> viewModel.onGyroSensitivityChanged(value) }
+                        SliderRow("Мёртвая зона", uiState.gyroDeadzone, 0.0, 0.3) { value -> viewModel.onGyroDeadzoneChanged(value) }
+                        SliderRow("Сглаживание", uiState.gyroSmoothing, 0.0, 0.99) { value -> viewModel.onGyroSmoothingChanged(value) }
                         Button(onClick = { viewModel.onCalibrateGyro() }) { Text("Калибровать ноль") }
                     }
                 }
@@ -122,11 +125,15 @@ fun SettingsScreen(
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
                             onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
-                        ) { Text("Shooter (LMB=R2, RMB=L2)") }
+                        ) {
+                            Text("Shooter (LMB=R2, RMB=L2)")
+                        }
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
                             onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
-                        ) { Text("Racing (только правый стик)") }
+                        ) {
+                            Text("Racing (только правый стик)")
+                        }
                     }
                 }
             }
@@ -139,7 +146,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text("Вибрация на нажатиях кнопок")
-                        Switch(checked = uiState.tapHaptics, onCheckedChange = { viewModel.onTapHapticsChanged(it) })
+                        Switch(checked = uiState.tapHaptics, onCheckedChange = { enabled -> viewModel.onTapHapticsChanged(enabled) })
                     }
                 }
             }
@@ -153,7 +160,7 @@ fun SettingsScreen(
                     Text("Прозрачность кнопок: ${(uiState.globalOpacity * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
                     Slider(
                         value = uiState.globalOpacity,
-                        onValueChange = { viewModel.onGlobalOpacityChanged(it) },
+                        onValueChange = { value -> viewModel.onGlobalOpacityChanged(value) },
                         valueRange = 0f..1f,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -172,15 +179,21 @@ fun SettingsScreen(
                         RadioButton(
                             selected = uiState.appLanguage == null,
                             onClick = { viewModel.onLanguageChanged(null) }
-                        ) { Text("Системный") }
+                        ) {
+                            Text("Системный")
+                        }
                         RadioButton(
                             selected = uiState.appLanguage == "ru",
                             onClick = { viewModel.onLanguageChanged("ru") }
-                        ) { Text("Русский") }
+                        ) {
+                            Text("Русский")
+                        }
                         RadioButton(
                             selected = uiState.appLanguage == "en",
                             onClick = { viewModel.onLanguageChanged("en") }
-                        ) { Text("English") }
+                        ) {
+                            Text("English")
+                        }
                     }
                 }
             }

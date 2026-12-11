@@ -97,7 +97,7 @@ class SettingsViewModel(
                     layout = c3.layout,
                     keyMapping = c3.keyMapping
                 )
-            }.collect()
+            }.collect { }
         }
     }
 

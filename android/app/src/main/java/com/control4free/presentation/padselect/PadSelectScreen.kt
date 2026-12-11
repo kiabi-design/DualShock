@@ -13,15 +13,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.control4free.domain.model.ClientState
 
 @Composable
 fun PadSelectScreen(
-    viewModel: PadSelectViewModel = hiltViewModel(),
+    viewModel: PadSelectViewModel = viewModel(),
     onNavigateToController: () -> Unit,
     onNavigateToConnect: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentUiState = uiState // Local copy for smart casting
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -44,7 +46,7 @@ fun PadSelectScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            when (uiState) {
+            when (currentUiState) {
                 is PadSelectUiState.Loading -> {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -55,7 +57,7 @@ fun PadSelectScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        uiState.pads.forEachIndexed { index, info ->
+                        currentUiState.pads.forEachIndexed { index, info ->
                             val enabled = !(info.clients == 1 && !info.mine)
                             val color = if (info.mine) MaterialTheme.colorScheme.primaryContainer
                             else if (enabled) MaterialTheme.colorScheme.surfaceContainerHighest
@@ -100,14 +102,14 @@ fun PadSelectScreen(
                         }
                     }
 
-                    if (uiState.isReconnecting) {
+                    if (currentUiState.isReconnecting) {
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "Переподключение…",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    uiState.message?.let { msg ->
+                    currentUiState.message?.let { msg ->
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(text = msg, color = MaterialTheme.colorScheme.error)
                     }
@@ -123,7 +125,7 @@ fun PadSelectScreen(
                     }
                 }
                 is PadSelectUiState.Error -> {
-                    Text(text = uiState.message, color = MaterialTheme.colorScheme.error)
+                    Text(text = currentUiState.message, color = MaterialTheme.colorScheme.error)
                 }
             }
 
