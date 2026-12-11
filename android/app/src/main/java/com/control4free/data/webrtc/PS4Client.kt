@@ -9,21 +9,20 @@ import com.control4free.domain.repository.PS4Repository
 import io.ktor.client.*
 import io.ktor.client.engine.android.*
 import io.ktor.client.plugins.*
-import io.ktor.client.plugins.timeout.HttpTimeout
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.post
-import io.ktor.client.request.contentType
-import io.ktor.client.request.header
-import io.ktor.client.request.setBody
 import io.ktor.client.request.url
+import io.ktor.client.request.header
+import io.ktor.client.request.contentType
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.*
-import io.ktor.http.*
-import io.ktor.http.contentType
-import io.ktor.http.header
+import io.ktor.http.ContentType
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
@@ -55,13 +54,13 @@ class PS4Client(
     override val rtt = _rtt.asStateFlow()
 
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.asFlow()
+    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.receiveAsFlow()
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.asFlow()
+    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.receiveAsFlow()
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.asFlow()
+    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.receiveAsFlow()
 
     // Connection state
     private var host = ""
@@ -278,7 +277,7 @@ class PS4Client(
     }
 
     private fun sendPostRequest(offer: String, id: Int) {
-        val url = "http://$host/rtc"
+        val postUrl = "http://$host/rtc"
         val client = HttpClient(Android) {
             install(HttpTimeout) {
                 requestTimeoutMillis = 6000
@@ -287,8 +286,8 @@ class PS4Client(
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val response = client.post<String> {
-                    url(url)
-                    contentType(ContentType.Application.Sdp)
+                    url(postUrl)
+                    contentType(ContentType.parse("application/sdp"))
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
@@ -385,8 +384,8 @@ class PS4Client(
 
     private fun send(text: String, channel: DataChannel?) {
         if (channel?.state == DataChannel.State.OPEN) {
-            // Stream WebRTC sendData expects ByteBuffer
-            val buffer = ByteBuffer.wrap(text.toByteArray())
+            // Stream WebRTC (Google WebRTC) sendData expects DataChannel.Buffer
+            val buffer = DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray()), false)
             channel.sendData(buffer)
         }
     }

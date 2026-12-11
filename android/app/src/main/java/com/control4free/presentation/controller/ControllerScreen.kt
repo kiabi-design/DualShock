@@ -3,8 +3,8 @@ package com.control4free.presentation.controller
 import android.os.Bundle
 import android.view.View
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -79,10 +80,10 @@ fun ControllerScreen(
 
     when (currentUiState) {
         is ControllerUiState.Connected -> {
-            val layout = uiState.layout
-            val globalOpacity = uiState.globalOpacity
-            val isEditing = uiState.isEditing
-            val selectedKind = uiState.selectedKind
+            val layout = currentUiState.layout
+            val globalOpacity = currentUiState.globalOpacity
+            val isEditing = currentUiState.isEditing
+            val selectedKind = currentUiState.selectedKind
 
             Box(
                 modifier = Modifier
@@ -93,8 +94,9 @@ fun ControllerScreen(
                             awaitPointerEventScope {
                                 while (true) {
                                     val event = awaitFirstDown()
-                                    val id = event.changes.first().id
-                                    val pos = event.changes.first().position
+                                    val change = event.changes.first()
+                                    val id = change.id
+                                    val pos = change.position
 
                                     // Find which element (if any) is at this position
                                     val hitKind = findElementAt(pos, elementBounds)
@@ -113,7 +115,7 @@ fun ControllerScreen(
                                         )
                                     }
                                     // Process drag
-                                    drag { change, _ ->
+                                    drag { change: PointerInputChange, _ ->
                                         touchStates[id]?.let { ts ->
                                             ts.currentPos = change.position
                                             touchStates[id] = ts.copy(currentPos = change.position)
@@ -183,7 +185,7 @@ fun ControllerScreen(
 
                 // Top menu bar
                 TopMenuBar(
-                    statusText = uiState.statusText,
+                    statusText = currentUiState.statusText,
                     onMenuClick = { showMenu() },
                     isEditing = isEditing
                 )
