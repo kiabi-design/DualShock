@@ -383,7 +383,7 @@ class PS4Client(
 
     private suspend fun request(method: String, params: List<Int>): Result<Any?> {
         if (controlChannel?.state != DataChannel.State.OPEN) {
-            return Result.failure(RPCError(0, "Not connected"))
+            return Result.failure(Exception("Not connected"))
         }
         val id = nextId.incrementAndGet()
         val deferred = CompletableDeferred<Any?>()
@@ -459,9 +459,8 @@ class PS4Client(
                 deferred?.complete(obj["result"])
             } else if (obj["error"] is Map<*, *>) {
                 val e = obj["error"] as Map<String, Any>
-                deferred?.completeExceptionally(RPCError(
-                    (e["code"] as? Number)?.toInt() ?: 0,
-                    (e["message"] as? String) ?: ""
+                deferred?.completeExceptionally(Exception(
+                    "RPC Error ${(e["code"] as? Number)?.toInt() ?: 0}: ${(e["message"] as? String) ?: ""}"
                 ))
             } else {
                 deferred?.complete(null)

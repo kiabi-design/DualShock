@@ -124,13 +124,13 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
-                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
+                            onCheckedChange = { if (it) viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
                         ) {
                             Text("Shooter (LMB=R2, RMB=L2)")
                         }
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
-                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
+                            onCheckedChange = { if (it) viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
                         ) {
                             Text("Racing (только правый стик)")
                         }
@@ -178,19 +178,19 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.appLanguage == null,
-                            onClick = { viewModel.onLanguageChanged(null) }
+                            onCheckedChange = { if (it) viewModel.onLanguageChanged(null) }
                         ) {
                             Text("Системный")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "ru",
-                            onClick = { viewModel.onLanguageChanged("ru") }
+                            onCheckedChange = { if (it) viewModel.onLanguageChanged("ru") }
                         ) {
                             Text("Русский")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "en",
-                            onClick = { viewModel.onLanguageChanged("en") }
+                            onCheckedChange = { if (it) viewModel.onLanguageChanged("en") }
                         ) {
                             Text("English")
                         }

@@ -2,6 +2,7 @@ package com.control4free.presentation.controller
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.control4free.domain.model.ElementLayout
 import com.control4free.domain.model.Kind
 import com.control4free.domain.model.PadState
 import com.control4free.domain.repository.HapticsRepository
