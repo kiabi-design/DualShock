@@ -43,17 +43,15 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
             build
 
       - name: Package the IPA
         run: |
-          version=$(cat VERSION)
           build_number=$(cat ios/project.yml | grep 'CURRENT_PROJECT_VERSION:' | awk '{print $2}' | tr -d '"')
-          full_version="${version}.${build_number}"
           mkdir -p dist/Payload
           cp -R ios/build/Build/Products/Release-iphoneos/Control4Free.app dist/Payload/
-          (cd dist && zip -qry "Control4Free-iOS-$full_version.ipa" Payload)
+          (cd dist && zip -qry "Control4Free-iOS-$build_number.ipa" Payload)
           ls -la dist
 
       - uses: actions/upload-artifact@v4
