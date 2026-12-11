@@ -3,6 +3,7 @@ package com.control4free.presentation.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.control4free.domain.model.Kind
+import com.control4free.domain.model.ElementLayout
 import com.control4free.domain.repository.HapticsRepository
 import com.control4free.domain.repository.InputRepository
 import com.control4free.domain.repository.LayoutRepository
@@ -63,7 +64,9 @@ class SettingsViewModel(
                 preferencesRepository.appLanguage,
                 layoutRepository.layout,
                 inputRepository.keyMapping
-            ) { host, rtt, gamepad, keyboard, mouse, gyroEnabled, mouseMode, opacity, lang, layout, keyMapping ->
+            ) { host: String, rtt: Int, gamepad: String?, keyboard: Boolean, mouse: Boolean,
+                gyroEnabled: Boolean, mouseMode: InputRepository.MouseMode, opacity: Float,
+                lang: String?, layout: Map<Kind, ElementLayout>, keyMapping: Map<String, Kind> ->
                 _uiState.value = _uiState.value.copy(
                     host = host,
                     rtt = rtt.takeIf { it > 0 },
