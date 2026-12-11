@@ -123,18 +123,20 @@ fun SettingsScreen(
                     Text("Режим мыши", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RadioButton(
-                            selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
-                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) },
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
+                                onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) },
+                                interactionSource = remember { MutableInteractionSource() }
+                            )
                             Text("Shooter (LMB=R2, RMB=L2)")
                         }
-                        RadioButton(
-                            selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
-                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) },
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
+                                onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) },
+                                interactionSource = remember { MutableInteractionSource() }
+                            )
                             Text("Racing (только правый стик)")
                         }
                     }
@@ -179,25 +181,28 @@ fun SettingsScreen(
                     Text("Язык приложения", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RadioButton(
-                            selected = uiState.appLanguage == null,
-                            onClick = { viewModel.onLanguageChanged(null) },
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = uiState.appLanguage == null,
+                                onClick = { viewModel.onLanguageChanged(null) },
+                                interactionSource = remember { MutableInteractionSource() }
+                            )
                             Text("Системный")
                         }
-                        RadioButton(
-                            selected = uiState.appLanguage == "ru",
-                            onClick = { viewModel.onLanguageChanged("ru") },
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = uiState.appLanguage == "ru",
+                                onClick = { viewModel.onLanguageChanged("ru") },
+                                interactionSource = remember { MutableInteractionSource() }
+                            )
                             Text("Русский")
                         }
-                        RadioButton(
-                            selected = uiState.appLanguage == "en",
-                            onClick = { viewModel.onLanguageChanged("en") },
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = uiState.appLanguage == "en",
+                                onClick = { viewModel.onLanguageChanged("en") },
+                                interactionSource = remember { MutableInteractionSource() }
+                            )
                             Text("English")
                         }
                     }
