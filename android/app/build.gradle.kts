@@ -7,13 +7,6 @@ plugins {
     id("kotlin-kapt")
 }
 
-// Add Google Maven repository for WebRTC
-repositories {
-    maven { url = uri("https://dl.google.com/dl/android/maven2/") }
-    mavenCentral()
-    google()
-}
-
 android {
     namespace = "com.control4free"
     compileSdk = 34
