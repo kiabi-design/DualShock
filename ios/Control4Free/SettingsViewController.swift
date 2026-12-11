@@ -643,8 +643,8 @@ final class SettingsViewController: UIViewController {
         if let devicesStack = contentStack.arrangedSubviews[3] as? UIStackView,
            let devicesCard = devicesStack.arrangedSubviews[1] as? UIView {
             updateDeviceRow(in: devicesCard, tag: 1, device: inputManager.connectedGamepad)
-            updateDeviceRow(in: devicesCard, tag: 2, device: inputManager.connectedKeyboard as GCController?)
-            updateDeviceRow(in: devicesCard, tag: 3, device: inputManager.connectedMouse as GCController?)
+            updateDeviceRow(in: devicesCard, tag: 2, device: inputManager.connectedKeyboard as? GCController)
+            updateDeviceRow(in: devicesCard, tag: 3, device: inputManager.connectedMouse as? GCController)
         }
     }
 
@@ -789,7 +789,7 @@ extension SettingsViewController: UISearchBarDelegate {
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
         searchBar.text = ""
         searchBar.resignFirstResponder()
-        searchBar(searchBar, textDidChange: "")
+        self.searchBar(searchBar, textDidChange: "")
     }
 }
 
@@ -821,7 +821,7 @@ private class SectionCard {
         for (i, row) in rows.enumerated() {
             if i < rows.count - 1 {
                 let sep = UIView()
-                sep.backgroundColor = Theme.border
+                sep.backgroundColor = UIColor(cgColor: Theme.border)
                 sep.translatesAutoresizingMaskIntoConstraints = false
                 card.addSubview(sep)
                 NSLayoutConstraint.activate([
@@ -1573,11 +1573,28 @@ private final class GamepadTestViewController: UIViewController {
             return
         }
         var lines = ["\(gc.vendorName ?? "Unknown")", ""]
+        let pressedButtons = [
+            ("A", pad.buttonA.isPressed),
+            ("B", pad.buttonB.isPressed),
+            ("X", pad.buttonX.isPressed),
+            ("Y", pad.buttonY.isPressed),
+            ("LB", pad.leftShoulder.isPressed),
+            ("RB", pad.rightShoulder.isPressed),
+            ("LT", pad.leftTrigger.isPressed),
+            ("RT", pad.rightTrigger.isPressed),
+            ("Up", pad.dpad.up.isPressed),
+            ("Down", pad.dpad.down.isPressed),
+            ("Left", pad.dpad.left.isPressed),
+            ("Right", pad.dpad.right.isPressed),
+            ("L3", pad.leftThumbstickButton?.isPressed ?? false),
+            ("R3", pad.rightThumbstickButton?.isPressed ?? false),
+            ("Home", pad.buttonHome?.isPressed ?? false),
+        ].compactMap { $0.1 ? $0.0 : nil }
         lines += [
             "LX: \(pad.leftThumbstick.xAxis.value)  LY: \(pad.leftThumbstick.yAxis.value)",
             "RX: \(pad.rightThumbstick.xAxis.value)  RY: \(pad.rightThumbstick.yAxis.value)",
             "L2: \(pad.leftTrigger.value)  R2: \(pad.rightTrigger.value)",
-            "Buttons: \(String(pad.buttonInputs.filter { $0.value.isPressed }.map { $0.key }.joined(separator: ", ")))",
+            "Buttons: \(pressedButtons.joined(separator: ", "))",
         ]
         label.text = lines.joined(separator: "\n")
     }
