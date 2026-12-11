@@ -1,0 +1,87 @@
+<resources>
+    <string name="app_name">Control4Free</string>
+
+    <!-- Connect Screen -->
+    <string name="connect_title">Control4Free</string>
+    <string name="connect_hint">Введите IP-адрес PS4 (его показывает приложение Control4Free на консоли) или найдите её автоматически.</string>
+    <string name="connect_button">Подключиться</string>
+    <string name="find_button">Найти PS4 в сети</string>
+    <string name="scan_qr_button">Сканировать QR-код на PS4 📷</string>
+    <string name="test_button">Проверить соединение 🔍</string>
+    <string name="settings_button">⚙ Настройки</string>
+    <string name="preview_button">Геймпад 🎮</string>
+
+    <!-- Pad Select Screen -->
+    <string name="padselect_title">Выберите контроллер</string>
+    <string name="padselect_disconnect">Отключиться</string>
+    <string name="padselect_creating">Создаю контроллер на PS4… это может занять до 20 секунд.</string>
+    <string name="padselect_not_found">PS4 не найдена. Проверьте, что Control4Free запущен на консоли.</string>
+
+    <!-- Controller Screen -->
+    <string name="controller_reconnecting">Переподключение…</string>
+    <string name="controller_connecting">Подключение…</string>
+    <string name="controller_offline">Нет связи</string>
+    <string name="controller_pad_lost">PS4 освободила контроллер (пользователь вышел). Выберите его заново.</string>
+    <string name="menu_edit_buttons">Редактировать кнопки</string>
+    <string name="menu_haptics_on">Вибро на кнопках: вкл</string>
+    <string name="menu_haptics_off">Вибро на кнопках: выкл</string>
+    <string name="menu_change_controller">Сменить контроллер</string>
+    <string name="menu_disconnect">Отключиться</string>
+    <string name="menu_cancel">Отмена</string>
+
+    <!-- Edit Bar -->
+    <string name="edit_done">Готово</string>
+    <string name="edit_add">Добавить</string>
+    <string name="edit_reset">Сброс</string>
+    <string name="edit_remove">Убрать</string>
+    <string name="edit_pick_control">Выберите кнопку</string>
+    <string name="edit_opacity">Прозрачность</string>
+    <string name="reset_confirm">Вернуть расположение и размеры кнопок по умолчанию?</string>
+    <string name="reset_button">Сбросить</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_connection">Подключение</string>
+    <string name="settings_host_label">IP:порт PS4</string>
+    <string name="settings_host_placeholder">192.168.1.20:4264</string>
+    <string name="settings_save_host">Сохранить</string>
+    <string name="settings_test_connection">Проверить 🔍</string>
+    <string name="settings_qr_code">QR-код</string>
+    <string name="settings_devices">Устройства ввода</string>
+    <string name="settings_gyro_steering">Гиро-руль (наклон телефона → левый стик)</string>
+    <string name="settings_gyro_sensitivity">Чувствительность</string>
+    <string name="settings_gyro_deadzone">Мёртвая зона</string>
+    <string name="settings_gyro_smoothing">Сглаживание</string>
+    <string name="settings_gyro_calibrate">Калибровать ноль</string>
+    <string name="settings_mouse_mode">Режим мыши</string>
+    <string name="settings_mouse_shooter">Shooter (LMB=R2, RMB=L2)</string>
+    <string name="settings_mouse_racing">Racing (только правый стик)</string>
+    <string name="settings_tap_haptics">Вибрация на нажатиях кнопок</string>
+    <string name="settings_global_opacity">Прозрачность кнопок</string>
+    <string name="settings_language">Язык приложения</string>
+    <string name="settings_language_system">Системный</string>
+    <string name="settings_language_ru">Русский</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_reset_section">Сброс настроек</string>
+    <string name="settings_reset_layout">Сбросить раскладку</string>
+    <string name="settings_reset_keymap">Сбросить клавиши</string>
+
+    <!-- Key Mapping Screen -->
+    <string name="keymap_title">Клавиатура</string>
+    <string name="keymap_done">Готово</string>
+    <string name="keymap_reset">Сброс</string>
+    <string name="keymap_assigned">Назначенные клавиши</string>
+    <string name="keymap_add">Добавить назначение</string>
+    <string name="keymap_reset_confirm">Все назначения клавиш вернутся к стандартным.</string>
+    <string name="keymap_press_key">Нажмите клавишу…</string>
+    <string name="keymap_choose_action">Выберите действие</string>
+    <string name="keymap_unassigned">— Не назначено —</string>
+    <string name="keymap_ok">OK</string>
+    <string name="keymap_cancel">Отмена</string>
+    <string name="keymap_delete">Удалить</string>
+
+    <!-- Common -->
+    <string name="cancel">Отмена</string>
+    <string name="ok">OK</string>
+    <string name="error">Ошибка</string>
+</resources>

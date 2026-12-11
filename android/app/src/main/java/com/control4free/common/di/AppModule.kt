@@ -1,0 +1,75 @@
+package com.control4free.common.di
+
+import android.content.Context
+import com.control4free.data.haptics.HapticsRepositoryImpl
+import com.control4free.data.input.InputRepositoryImpl
+import com.control4free.data.network.DiscoveryRepositoryImpl
+import com.control4free.data.prefs.LayoutRepositoryImpl
+import com.control4free.data.prefs.PreferencesRepositoryImpl
+import com.control4free.data.qr.QRRepositoryImpl
+import com.control4free.data.webrtc.PS4Client
+import com.control4free.data.webrtc.PS4RepositoryImpl
+import com.control4free.data.webrtc.WebRTCFactory
+import com.control4free.domain.repository.DiscoveryRepository
+import com.control4free.domain.repository.HapticsRepository
+import com.control4free.domain.repository.InputRepository
+import com.control4free.domain.repository.LayoutRepository
+import com.control4free.domain.repository.PS4Repository
+import com.control4free.domain.repository.PreferencesRepository
+import com.control4free.domain.repository.QRRepository
+import com.control4free.presentation.connect.ConnectViewModel
+import com.control4free.presentation.controller.ControllerViewModel
+import com.control4free.presentation.keymapping.KeyMappingViewModel
+import com.control4free.presentation.padselect.PadSelectViewModel
+import com.control4free.presentation.settings.SettingsViewModel
+import kotlinx.serialization.json.Json
+import org.koin.androidx.compose.viewmodel
+import org.koin.core.context.startKoin
+import org.koin.core.module.Module
+import org.koin.core.qualifier.named
+import org.webrtc.PeerConnectionFactory
+
+val appModule = module {
+    // JSON
+    single { Json { ignoreUnknownKeys = true } }
+
+    // WebRTC Factory (initialized in Application)
+    single<PeerConnectionFactory> { WebRTCFactory.get()!! }
+
+    // PS4 WebRTC Client & Repository
+    single { PS4Client(get(), get()) }
+    single<PS4Repository> { PS4RepositoryImpl(get()) }
+
+    // Discovery
+    single<DiscoveryRepository> { DiscoveryRepositoryImpl() }
+
+    // Input
+    single<InputRepository> { InputRepositoryImpl(androidContext(), get()) }
+
+    // Haptics
+    single<HapticsRepository> { HapticsRepositoryImpl(androidContext()) }
+
+    // QR
+    single<QRRepository> { QRRepositoryImpl(androidContext()) }
+
+    // Layout
+    single<LayoutRepository> { LayoutRepositoryImpl(androidContext(), get()) }
+
+    // Preferences
+    single<PreferencesRepository> { PreferencesRepositoryImpl(androidContext()) }
+
+    // ViewModels
+    viewModel { ConnectViewModel(get(), get(), get(), get()) }
+    viewModel { PadSelectViewModel(get(), get()) }
+    viewModel { ControllerViewModel(get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { KeyMappingViewModel(get(), get()) }
+}
+
+fun startKoin(context: Context) {
+    WebRTCFactory.initialize(context)
+    startKoin {
+        androidContext(context)
+        modules(appModule)
+    }
+}

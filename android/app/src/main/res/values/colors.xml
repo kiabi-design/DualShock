@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Background: dark blue #020B1F -->
+    <color name="background">#020B1F</color>
+
+    <!-- Accent: blue #1F66F2 -->
+    <color name="accent">#1F66F2</color>
+    <color name="accent_dark">#1550C8</color>
+
+    <!-- Warning: orange #FFC866 -->
+    <color name="warning">#FFC866</color>
+
+    <!-- Surface variants -->
+    <color name="surface_container">#1A2538</color>
+    <color name="surface_container_high">#242F42</color>
+    <color name="surface_container_highest">#2E3A4D</color>
+
+    <!-- Primary container for selected items -->
+    <color name="primary_container">#1F66F2</color>
+
+    <!-- Error container -->
+    <color name="error_container">#8B1A1A</color>
+
+    <!-- Standard colors -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="transparent">#00000000</color>
+</resources>

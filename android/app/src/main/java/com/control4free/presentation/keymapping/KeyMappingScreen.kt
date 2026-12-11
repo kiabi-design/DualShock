@@ -1,0 +1,166 @@
+package com.control4free.presentation.keymapping
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+@Composable
+fun KeyMappingScreen(
+    viewModel: KeyMappingViewModel = viewModel(),
+    onNavigateBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Клавиатура") },
+                navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, "") } },
+                actions = {
+                    TextButton(onClick = { viewModel.onResetClick() }) { Text("Сброс") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        when (uiState) {
+            is KeyMappingUiState.Ready -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Assigned keys
+                    Text("Назначенные клавиши", style = MaterialTheme.typography.titleMedium)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(0.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(uiState.mappings) { item ->
+                            MappingRow(
+                                item = item,
+                                onEdit = { viewModel.onEditClick(item.keyCode, item.kind) },
+                                onDelete = { viewModel.onDeleteClick(item.keyCode) }
+                            )
+                        }
+                    }
+
+                    // Add button
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.onAddClick() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("+ Добавить назначение")
+                    }
+                }
+            }
+            is KeyMappingUiState.Editing -> {
+                KeyPickerDialog(
+                    keyCode = uiState.keyCode,
+                    currentKind = uiState.currentKind,
+                    onConfirm = { kind -> viewModel.onKindSelected(uiState.keyCode, kind) },
+                    onCancel = { viewModel.onDone() }
+                )
+            }
+            is KeyMappingUiState.Adding -> {
+                KeyPickerDialog(
+                    keyCode = "",
+                    currentKind = null,
+                    onConfirm = { kind ->
+                        // Would need to capture key press
+                        viewModel.onDone()
+                    },
+                    onCancel = { viewModel.onDone() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MappingRow(
+    item: KeyMappingUiState.MappingItem,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = item.displayName, fontWeight = FontWeight.Medium)
+            Text(text = item.kind.titleKey, color = MaterialTheme.colorScheme.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onEdit) { Text("Изменить") }
+                TextButton(onClick = onDelete) { Text("Удалить") }
+            }
+        }
+    }
+}
+
+@Composable
+fun KeyPickerDialog(
+    keyCode: String,
+    currentKind: com.control4free.domain.model.Kind?,
+    onConfirm: (com.control4free.domain.model.Kind?) -> Unit,
+    onCancel: () -> Unit
+) {
+    val kinds = com.control4free.domain.model.Kind.values()
+        .filter { it != com.control4free.domain.model.Kind.LEFT_STICK && it != com.control4free.domain.model.Kind.RIGHT_STICK }
+        .sortedBy { it.titleKey }
+
+    Dialog(onDismissRequest = onCancel) {
+        Card(modifier = Modifier.padding(24.dp)) {
+            Column(
+                modifier = Modifier.padding(24.dp).width(300.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("Выберите действие", style = MaterialTheme.typography.titleMedium)
+                Text(keyCode.ifBlank { "Нажмите клавишу…" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+
+                // Kind picker
+                var selectedKind by remember { mutableStateOf(currentKind) }
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = {}
+                ) {
+                    kinds.forEach { kind ->
+                        DropdownMenuItem(onClick = { selectedKind = kind }) {
+                            Text(kind.titleKey)
+                        }
+                    }
+                    DropdownMenuItem(onClick = { selectedKind = null }) {
+                        Text("— Не назначено —")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onCancel) { Text("Отмена") }
+                    TextButton(onClick = { onConfirm(selectedKind) }) { Text("OK") }
+                }
+            }
+        }
+    }
+}
