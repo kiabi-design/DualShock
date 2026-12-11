@@ -84,6 +84,10 @@ final class ControllerViewController: UIViewController {
             self.previousButtons = state.buttons
             self.inputManager.updateTouchInput(state)
         }
+        pad.latchedKinds = inputManager.isGyroSteeringEnabled ? [.gyroToggle] : []
+        inputManager.onGyroSteeringChange = { [weak self] on in
+            self?.pad.latchedKinds = on ? [.gyroToggle] : []
+        }
         pad.onLayoutChange = { LayoutStore.save($0) }
         pad.onSelection = { [weak self] kind in self?.selectionChanged(kind) }
 

@@ -34,6 +34,9 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     private var fingerCounter = 0
     private var tapClickUntil: TimeInterval = 0
     private var lastEmitted = PadState()
+
+    /// Elements drawn as active without a finger on them (the GYRO toggle while gyro steering is on).
+    var latchedKinds: Set<Kind> = [] { didSet { refresh() } }
     private var editGestures: [UIGestureRecognizer] = []
     private var pinchStartScale: CGFloat = 1
 
@@ -214,7 +217,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         }
 
         for kind in order {
-            elements[kind]?.pressed = pressed.contains(kind) || (kind == .touchpad && clicking)
+            elements[kind]?.pressed = pressed.contains(kind) || latchedKinds.contains(kind) || (kind == .touchpad && clicking)
         }
         elements[.leftStick]?.stick = sticks[.leftStick] ?? .zero
         elements[.rightStick]?.stick = sticks[.rightStick] ?? .zero
