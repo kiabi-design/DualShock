@@ -3,6 +3,8 @@ package com.control4free.presentation.controller
 import android.os.Bundle
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitPointerEventScope
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -11,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ComposedModifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -19,8 +20,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.awaitPointerEventScope
-import androidx.compose.ui.input.pointer.awaitFirstDown
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +52,13 @@ fun ControllerScreen(
     val screenWidth = view.width.toFloat()
     val screenHeight = view.height.toFloat()
 
+    // Capture uiState for smart cast
+    val currentUiState = uiState
+
     // Pre-calculate element bounds for hit testing
-    val elementBounds = remember(uiState) {
-        if (uiState is ControllerUiState.Connected) {
-            buildElementBounds(uiState.layout, screenWidth, screenHeight)
+    val elementBounds = remember(currentUiState) {
+        if (currentUiState is ControllerUiState.Connected) {
+            buildElementBounds(currentUiState.layout, screenWidth, screenHeight)
         } else {
             emptyMap()
         }
@@ -64,8 +66,8 @@ fun ControllerScreen(
 
     // LaunchedEffect to emit PadState from touchStates at ~120 Hz (like iOS)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(touchStates, uiState) {
-        if (uiState is ControllerUiState.Connected && !uiState.isEditing) {
+    LaunchedEffect(touchStates, currentUiState) {
+        if (currentUiState is ControllerUiState.Connected && !currentUiState.isEditing) {
             val job = Job()
             while (job.isActive) {
                 buildAndEmitPadState(touchStates, viewModel, elementBounds)
@@ -74,7 +76,7 @@ fun ControllerScreen(
         }
     }
 
-    when (uiState) {
+    when (currentUiState) {
         is ControllerUiState.Connected -> {
             val layout = uiState.layout
             val globalOpacity = uiState.globalOpacity
@@ -211,7 +213,7 @@ fun ControllerScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(text = uiState.message, fontSize = 16.sp)
+                    Text(text = currentUiState.message, fontSize = 16.sp)
                 }
             }
         }

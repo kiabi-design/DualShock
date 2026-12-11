@@ -26,7 +26,7 @@ class LayoutRepositoryImpl(
     private val KEY = "layout.v1"
 
     private val _layout = MutableStateFlow<Map<Kind, ElementLayout>>(emptyMap())
-    override val layout = _layout.asStateFlow()
+    override val layout: Flow<Map<Kind, ElementLayout>> = _layout.asStateFlow()
 
     init {
         load()

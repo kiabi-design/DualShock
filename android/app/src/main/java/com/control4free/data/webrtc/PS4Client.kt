@@ -8,8 +8,10 @@ import com.control4free.domain.model.RPCError
 import com.control4free.domain.repository.PS4Repository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.decodeFromString
@@ -42,13 +44,13 @@ class PS4Client(
     override val rtt = _rtt.asStateFlow()
 
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice = _notice.receiveAsFlow()
+    override val notice: ReceiveChannel<String> = _notice
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost = _padLost.receiveAsFlow()
+    override val padLost: ReceiveChannel<Unit> = _padLost
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble = _rumble.receiveAsFlow()
+    override val rumble: ReceiveChannel<PS4Repository.RumbleEvent> = _rumble
 
     // Connection state
     private var host = ""
@@ -443,14 +445,14 @@ class PS4Client(
 
         // Response to RPC
         if (obj.containsKey("id")) {
-            val id = (obj["id"] as? Number)?.intValue() ?: return
+            val id = (obj["id"] as? Number)?.toInt() ?: return
             val deferred = pending.remove(id)
             if (obj.containsKey("result")) {
                 deferred?.complete(obj["result"])
             } else if (obj["error"] is Map<*, *>) {
                 val e = obj["error"] as Map<String, Any>
                 deferred?.completeExceptionally(RPCError(
-                    (e["code"] as? Number)?.intValue() ?: 0,
+                    (e["code"] as? Number)?.toInt() ?: 0,
                     (e["message"] as? String) ?: ""
                 ))
             } else {
@@ -464,15 +466,15 @@ class PS4Client(
         when (method) {
             "s" -> obj["params"]?.let { handleStatus(it) }
             "v" -> {
-                val p = obj["params"] as? List<Int>
+                val p = (obj["params"] as? List<*>)?.map { it as Int }
                 if (p != null && p.size >= 3) {
                     _rumble.trySend(PS4Repository.RumbleEvent(p[0], p[1], p[2]))
                 }
             }
             "e" -> {
-                val p = obj["params"] as? List<Int>
+                val p = (obj["params"] as? List<*>)?.map { it as Int }
                 if (p != null && p.size >= 2) {
-                    val rttMs = maxOf(0, System.currentTimeMillis() - p[1])
+                    val rttMs = maxOf(0, (System.currentTimeMillis() - p[1]).toInt())
                     _rtt.value = rttMs
                     if (latencyEnabled) {
                         send(jsonRpc(null, "latency", listOf(p[0], minOf(rttMs, 60000))), inputChannel)
@@ -481,7 +483,7 @@ class PS4Client(
             }
             "error" -> {
                 val p = obj["params"] as? Map<String, Any>
-                p?.get("message")?.let { _notice.trySend(it as String) }
+                p?.get("message")?.let { _notice.trySend(it.toString()) }
             }
         }
     }
@@ -492,13 +494,13 @@ class PS4Client(
         val pads = list.mapNotNull { item ->
             (item as? Map<String, Any>)?.let { p ->
                 PadInfo(
-                    pad = (p["pad"] as? Number)?.intValue() ?: 0,
+                    pad = (p["pad"] as? Number)?.toInt() ?: 0,
                     name = (p["name"] as? String) ?: "",
                     user = (p["user"] as? String) ?: "",
                     state = (p["state"] as? String) ?: "",
                     mine = (p["mine"] as? Boolean) ?: false,
-                    clients = (p["clients"] as? Number)?.intValue() ?: 0,
-                    color = (p["color"] as? List<Int>) ?: listOf(255, 255, 255)
+                    clients = (p["clients"] as? Number)?.toInt() ?: 0,
+                    color = (p["color"] as? List<*>)?.map { it as Int } ?: listOf(255, 255, 255)
                 )
             }
         }
@@ -514,16 +516,16 @@ class PS4Client(
         }
     }
 
-    // MARK: - DataChannel.Observer
+    // MARK: - DataChannel.Observer (Stream WebRTC API)
 
-    override fun onStateChange(channel: DataChannel) {
+    override fun onStateChange(channel: DataChannel, state: DataChannel.State) {
         if (channel == controlChannel || channel == inputChannel) {
-            if (channel.state() == DataChannel.State.OPEN) {
+            if (state == DataChannel.State.OPEN) {
                 if (controlChannel?.state() == DataChannel.State.OPEN &&
                     inputChannel?.state() == DataChannel.State.OPEN) {
                     peerReady()
                 }
-            } else if (channel.state() == DataChannel.State.CLOSED) {
+            } else if (state == DataChannel.State.CLOSED) {
                 fail("Соединение закрыто")
             }
         }

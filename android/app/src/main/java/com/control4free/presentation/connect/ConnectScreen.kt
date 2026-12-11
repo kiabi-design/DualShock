@@ -37,6 +37,9 @@ fun ConnectScreen(
 
     val hostText = remember { mutableStateOf("") }
 
+    // Capture uiState for smart cast
+    val currentUiState = uiState
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -138,7 +141,7 @@ fun ConnectScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Status
-                when (uiState) {
+                when (currentUiState) {
                     is ConnectUiState.Connecting -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -146,7 +149,7 @@ fun ConnectScreen(
                         ) {
                             CircularProgressIndicator()
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Подключаюсь к ${uiState.host}…")
+                            Text("Подключаюсь к ${currentUiState.host}…")
                         }
                     }
                     is ConnectUiState.Testing -> {
@@ -171,7 +174,7 @@ fun ConnectScreen(
                     }
                     is ConnectUiState.Error -> {
                         Text(
-                            text = uiState.message,
+                            text = currentUiState.message,
                             color = MaterialTheme.colorScheme.error,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()

@@ -1,6 +1,5 @@
 package com.control4free.data.webrtc
 
-import android.content.Context
 import org.webrtc.*
 
 /**
@@ -12,9 +11,9 @@ object WebRTCFactory {
     @Volatile private var instance: PeerConnectionFactory? = null
     private val lock = Any()
 
-    fun initialize(context: Context): PeerConnectionFactory {
+    fun initialize(): PeerConnectionFactory {
         return instance ?: synchronized(lock) {
-            instance ?: PeerConnectionFactory.builder(context)
+            instance ?: PeerConnectionFactory.builder()
                 // We only use data channels, no video - so no encoder/decoder factories needed
                 .createPeerConnectionFactory()
                     .also { instance = it }
