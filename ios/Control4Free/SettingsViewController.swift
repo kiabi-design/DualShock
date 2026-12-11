@@ -10,7 +10,7 @@ final class SettingsViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
     private let topBar = UIView()
-    private let searchBar = UISearchBar()
+    private let searchBarField = UISearchBar()
     private var searchBarTopConstraint: NSLayoutConstraint!
     private var isSearchExpanded = false
     private var toastLabel: UILabel?
@@ -95,7 +95,7 @@ final class SettingsViewController: UIViewController {
 
         // Search bar (hidden initially)
         buildSearchBar()
-        contentStack.addArrangedSubview(searchBar)
+        contentStack.addArrangedSubview(searchBarField)
 
         // Connection banner
         let connBanner = buildConnectionBanner()
@@ -174,17 +174,17 @@ final class SettingsViewController: UIViewController {
     }
 
     private func buildSearchBar() {
-        searchBar.placeholder = tr("Поиск по настройкам…", "Search settings…")
-        searchBar.searchBarStyle = .minimal
-        searchBar.backgroundColor = .clear
-        searchBar.backgroundImage = UIImage()
-        searchBar.delegate = self
-        searchBar.translatesAutoresizingMaskIntoConstraints = false
-        searchBar.isHidden = true
-        searchBar.alpha = 0
+        searchBarField.placeholder = tr("Поиск по настройкам…", "Search settings…")
+        searchBarField.searchBarStyle = .minimal
+        searchBarField.backgroundColor = .clear
+        searchBarField.backgroundImage = UIImage()
+        searchBarField.delegate = self
+        searchBarField.translatesAutoresizingMaskIntoConstraints = false
+        searchBarField.isHidden = true
+        searchBarField.alpha = 0
 
         // Style text field
-        if let textField = searchBar.value(forKey: "searchField") as? UITextField {
+        if let textField = searchBarField.value(forKey: "searchField") as? UITextField {
             textField.backgroundColor = Theme.surface
             textField.layer.cornerRadius = 12
             textField.layer.borderWidth = 1 / UIScreen.main.scale
@@ -198,12 +198,12 @@ final class SettingsViewController: UIViewController {
             )
         }
 
-        searchBarTopConstraint = searchBar.topAnchor.constraint(equalTo: topBar.bottomAnchor)
+        searchBarTopConstraint = searchBarField.topAnchor.constraint(equalTo: topBar.bottomAnchor)
         NSLayoutConstraint.activate([
             searchBarTopConstraint,
-            searchBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            searchBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            searchBar.heightAnchor.constraint(equalToConstant: 44),
+            searchBarField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            searchBarField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            searchBarField.heightAnchor.constraint(equalToConstant: 44),
         ])
     }
 
@@ -501,13 +501,13 @@ final class SettingsViewController: UIViewController {
 
     @objc private func toggleSearch() {
         isSearchExpanded.toggle()
-        searchBar.isHidden = false
+        searchBarField.isHidden = false
         UIView.animate(withDuration: 0.25, delay: 0, options: .curveEaseOut) {
-            self.searchBar.alpha = self.isSearchExpanded ? 1 : 0
-            self.searchBar.layoutIfNeeded()
+            self.searchBarField.alpha = self.isSearchExpanded ? 1 : 0
+            self.searchBarField.layoutIfNeeded()
         } completion: { _ in
-            if !self.isSearchExpanded { self.searchBar.isHidden = true }
-            else { self.searchBar.becomeFirstResponder() }
+            if !self.isSearchExpanded { self.searchBarField.isHidden = true }
+            else { self.searchBarField.becomeFirstResponder() }
         }
     }
 
@@ -789,7 +789,7 @@ extension SettingsViewController: UISearchBarDelegate {
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
         searchBar.text = ""
         searchBar.resignFirstResponder()
-        self.searchBar(searchBar, textDidChange: "")
+        searchBar(searchBar, textDidChange: "")
     }
 }
 
