@@ -1,19 +1,25 @@
 import UIKit
 import GameController
 
-/// Settings redesigned: card-based sections, sticky header, search, custom controls
+/// Settings: card-based sections with custom controls.
 final class SettingsViewController: UIViewController {
     private unowned let app: AppController
     private let inputManager = InputManager.shared
 
     // UI
-    private let scrollView = UIScrollView()
+    private let scrollView = SettingsScrollView()
     private let contentStack = UIStackView()
-    private let topBar = UIView()
+    private var topBar = UIView()
     private var toastLabel: UILabel?
 
     // Section cards (for search filtering)
     private var sectionCards: [SectionCard] = []
+
+    // Direct references to live-updated views (no fragile index lookups)
+    private var statusLabel: UILabel?
+    private var statusDot: UIView?
+    private var rttLabel: UILabel?
+    private var rowsByTag: [Int: RowView] = [:]
 
     // Live update timer
     private var statusTimer: Timer?
@@ -27,6 +33,8 @@ final class SettingsViewController: UIViewController {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    deinit { statusTimer?.invalidate() }
 
     override var prefersStatusBarHidden: Bool { false }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
@@ -42,12 +50,12 @@ final class SettingsViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshDeviceStatus()
+        startStatusUpdates()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        statusTimer?.invalidate()
-        statusTimer = nil
+        stopStatusUpdates()
     }
 
     private func setupClientCallbacks() {
@@ -64,6 +72,8 @@ final class SettingsViewController: UIViewController {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.keyboardDismissMode = .interactive
         scrollView.showsVerticalScrollIndicator = false
+        scrollView.delaysContentTouches = false   // controls react immediately, no 150 ms lag
+        scrollView.canCancelContentTouches = true // rows can still be dragged to scroll
         view.addSubview(scrollView)
 
         // Content stack
@@ -86,16 +96,20 @@ final class SettingsViewController: UIViewController {
             contentStack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
         ])
 
-        // Top bar (sticky)
+        populateContent()
+    }
+
+    /// Fills the stack with top bar, banner and all sections. Every string goes through tr() here,
+    /// so calling this again (see rebuildContent) re-evaluates the whole screen in the current language.
+    private func populateContent() {
+        topBar = UIView()
         buildTopBar()
         contentStack.addArrangedSubview(topBar)
 
-        // Connection banner
         let connBanner = buildConnectionBanner()
         contentStack.addArrangedSubview(connBanner)
         contentStack.setCustomSpacing(8, after: connBanner)
 
-        // Sections
         buildAllSections()
 
         // Bottom padding
@@ -105,6 +119,23 @@ final class SettingsViewController: UIViewController {
 
         // Toast label (hidden initially)
         buildToastLabel()
+    }
+
+    /// Throws the whole screen away and builds it again (language change, "reset all").
+    private func rebuildContent() {
+        let offset = scrollView.contentOffset
+        for v in contentStack.arrangedSubviews {
+            contentStack.removeArrangedSubview(v)
+            v.removeFromSuperview()
+        }
+        toastLabel?.removeFromSuperview()
+        toastLabel = nil
+        sectionCards.removeAll()
+        rowsByTag.removeAll()
+        populateContent()
+        view.layoutIfNeeded()
+        let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+        scrollView.contentOffset = CGPoint(x: 0, y: min(offset.y, maxY))
     }
 
     private func buildTopBar() {
@@ -134,6 +165,12 @@ final class SettingsViewController: UIViewController {
         rightStack.axis = .horizontal
         rightStack.spacing = 8
         rightStack.alignment = .center
+
+        titleLabel.textAlignment = .center
+        backBtn.setContentHuggingPriority(.required, for: .horizontal)
+        backBtn.setContentCompressionResistancePriority(.required, for: .horizontal)
+        rightStack.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let hStack = UIStackView(arrangedSubviews: [backBtn, titleLabel, rightStack])
         hStack.axis = .horizontal
@@ -235,9 +272,9 @@ final class SettingsViewController: UIViewController {
         ])
 
         // Store references for updates
-        objc_setAssociatedObject(card, "statusLabel", statusLabel, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        objc_setAssociatedObject(card, "dot", dot, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        objc_setAssociatedObject(card, "rttLabel", rttLabel, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        self.statusLabel = statusLabel
+        self.statusDot = dot
+        self.rttLabel = rttLabel
 
         return card
     }
@@ -258,10 +295,15 @@ final class SettingsViewController: UIViewController {
         let controlCard = makeCard()
         let controlSection = SectionCard(card: controlCard, title: tr("Управление и Гиро-руль", "Control & Gyro"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
-            makeSwitchRow(icon: "rotate.3d", title: tr("Гиро-руль", "Gyro Steering"), subtitle: tr("Заменяет левый стик X наклоном телефона", "Replaces left stick X with phone tilt"), key: "gyroSteeringEnabled", defaultOn: false, onChange: { [weak self] _ in self?.refreshGyroRows() }),
-            makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, format: { "\($0)x" }, tag: 10),
-            makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, format: { String(format: "%.0f°", $0 * 180 / .pi) }, tag: 11),
-            makeSliderRow(icon: "waveform", title: tr("Сглаживание", "Smoothing"), key: "gyroSteeringSmoothing", min: 0, max: 0.99, step: 0.01, format: { String(format: "%.0f%%", (1 - $0) * 100) }, tag: 12),
+            makeSwitchRow(icon: "rotate.3d", title: tr("Гиро-руль", "Gyro Steering"), subtitle: tr("Заменяет левый стик X наклоном телефона", "Replaces left stick X with phone tilt"), key: "gyroSteeringEnabled", defaultOn: false, onChange: { [weak self] isOn in
+                // The InputManager keeps its own copy of this flag and starts/stops the motion sensor,
+                // so it has to be told - writing UserDefaults alone is not enough.
+                self?.inputManager.setGyroSteeringEnabled(isOn)
+                self?.refreshGyroRows()
+            }),
+            makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, defaultValue: 1.0, format: { String(format: "%.1fx", Double($0)) }, tag: 10),
+            makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, defaultValue: 0.05, format: { String(format: "%.0f°", Double($0) * 180 / Double.pi) }, tag: 11),
+            makeSliderRow(icon: "waveform", title: tr("Сглаживание", "Smoothing"), key: "gyroSteeringSmoothing", min: 0, max: 0.99, step: 0.01, defaultValue: 0.85, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 12),
             makeRow(icon: "plus.circle", title: tr("Калибровать ноль", "Calibrate Zero"), subtitle: tr("Текущее положение телефона = прямо", "Current phone position = straight"), hasChevron: true, action: #selector(calibrateGyro)),
         ])
         sectionCards.append(controlSection)
@@ -287,11 +329,21 @@ final class SettingsViewController: UIViewController {
         addSectionToStack(networkSection)
 
         // Section 5: Language
+        let languages = AppLanguage.allCases
         let langCard = makeCard()
         let langSection = SectionCard(card: langCard, title: tr("Язык", "Language"), rows: [
-            makeSelectRow(icon: "globe", title: tr("Язык интерфейса", "Interface Language"), options: AppLanguage.allCases.map { $0.title }, selected: AppLanguage.current.rawValue) { [weak self] value in
-                if let lang = AppLanguage(rawValue: value) { lang.select() }
-                self?.refreshLanguageRow()
+            makeSelectRow(icon: "globe", title: tr("Язык интерфейса", "Interface Language"),
+                          options: languages.map { $0.title },
+                          selectedIndex: languages.firstIndex(of: AppLanguage.current) ?? 0) { [weak self] index in
+                guard languages.indices.contains(index) else { return }
+                let language = languages[index]
+                guard language != AppLanguage.current else { return }
+                language.select()
+                // Let the menu finish dismissing, then redraw everything in the new language.
+                DispatchQueue.main.async {
+                    self?.rebuildContent()
+                    self?.showToast(tr("Язык изменён", "Language changed"))
+                }
             }
         ])
         sectionCards.append(langSection)
@@ -317,7 +369,6 @@ final class SettingsViewController: UIViewController {
         // Initial refresh
         refreshDeviceStatus()
         refreshGyroRows()
-        refreshLanguageRow()
     }
 
     private func addSectionToStack(_ section: SectionCard) {
@@ -363,7 +414,7 @@ final class SettingsViewController: UIViewController {
         row.valueBadgeColor = Theme.textSecondary
         if let action = action {
             row.addTarget(self, action: action, for: .touchUpInside)
-            row.isUserInteractionEnabled = true
+            row.highlightable = true
         }
         return row
     }
@@ -376,7 +427,7 @@ final class SettingsViewController: UIViewController {
         row.titleColor = Theme.destructive
         row.subtitle = subtitle
         row.addTarget(self, action: action, for: .touchUpInside)
-        row.isUserInteractionEnabled = true
+        row.highlightable = true
         return row
     }
 
@@ -394,8 +445,9 @@ final class SettingsViewController: UIViewController {
         row.valueBadgeColor = Theme.textSecondary
         if let action = action {
             row.addTarget(self, action: action, for: .touchUpInside)
-            row.isUserInteractionEnabled = true
+            row.highlightable = true
         }
+        rowsByTag[tag] = row
         return row
     }
 
@@ -405,8 +457,8 @@ final class SettingsViewController: UIViewController {
         row.iconTintColor = Theme.textTertiary
         row.title = title
         row.subtitle = subtitle
-        row.badgeText = badgeText
         row.badgeColor = badgeColor
+        row.badgeText = badgeText
         return row
     }
 
@@ -420,11 +472,12 @@ final class SettingsViewController: UIViewController {
         row.switchDefaultOn = defaultOn
         row.switchOnChange = onChange
         row.showsSwitch = true
+        row.highlightable = true // tapping anywhere on the row flips the switch
         row.configure()
         return row
     }
 
-    private func makeSliderRow(icon: String, title: String, key: String, min: Float, max: Float, step: Float, format: @escaping (Float) -> String, tag: Int) -> UIView {
+    private func makeSliderRow(icon: String, title: String, key: String, min: Float, max: Float, step: Float, defaultValue: Float, format: @escaping (Float) -> String, tag: Int) -> UIView {
         let row = RowView()
         row.tag = tag
         row.iconImage = UIImage(systemName: icon)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
@@ -434,19 +487,21 @@ final class SettingsViewController: UIViewController {
         row.sliderMin = min
         row.sliderMax = max
         row.sliderStep = step
+        row.sliderDefault = defaultValue
         row.sliderFormat = format
         row.showsSlider = true
         row.configure()
+        rowsByTag[tag] = row
         return row
     }
 
-    private func makeSelectRow(icon: String, title: String, options: [String], selected: String, onChange: @escaping (String) -> Void) -> UIView {
+    private func makeSelectRow(icon: String, title: String, options: [String], selectedIndex: Int, onChange: @escaping (Int) -> Void) -> UIView {
         let row = RowView()
         row.iconImage = UIImage(systemName: icon)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
         row.iconTintColor = Theme.textTertiary
         row.title = title
         row.selectOptions = options
-        row.selectSelected = selected
+        row.selectIndex = selectedIndex
         row.selectOnChange = onChange
         row.showsSelect = true
         row.configure()
@@ -537,15 +592,10 @@ final class SettingsViewController: UIViewController {
         alert.addAction(UIAlertAction(title: tr("Сбросить всё", "Reset All"), style: .destructive) { [weak self] _ in
             LayoutStore.save(LayoutStore.defaults())
             InputManager.shared.setupDefaultKeyMapping()
+            InputManager.shared.resetGyroSteeringSettings()
             UserDefaults.standard.set(true, forKey: "tapHaptics")
-            UserDefaults.standard.set(false, forKey: "gyroSteeringEnabled")
-            UserDefaults.standard.set(1.0, forKey: "gyroSteeringSensitivity")
-            UserDefaults.standard.set(0.05, forKey: "gyroSteeringDeadzone")
-            UserDefaults.standard.set(0.85, forKey: "gyroSteeringSmoothing")
-            UserDefaults.standard.set(0.0, forKey: "gyroSteeringZeroRoll")
-            self?.refreshDeviceStatus()
-            self?.refreshGyroRows()
-            self?.refreshLanguageRow()
+            // Rebuild so every switch and slider shows the restored values.
+            self?.rebuildContent()
             self?.showToast(tr("Все настройки сброшены", "All settings reset"))
         })
         present(alert, animated: true)
@@ -555,11 +605,7 @@ final class SettingsViewController: UIViewController {
 
     private func refreshDeviceStatus() {
         // Connection banner
-        if let connBanner = contentStack.arrangedSubviews[2] as? UIView,
-           let statusLabel = objc_getAssociatedObject(connBanner, "statusLabel") as? UILabel,
-           let dot = objc_getAssociatedObject(connBanner, "dot") as? UIView,
-           let rttLabel = objc_getAssociatedObject(connBanner, "rttLabel") as? UILabel {
-
+        if let statusLabel = statusLabel, let dot = statusDot, let rttLabel = rttLabel {
             let state = app.client.state
             switch state {
             case .connected:
@@ -582,72 +628,42 @@ final class SettingsViewController: UIViewController {
                 dot.layer.shadowOpacity = 0
             }
 
-            if let rtt = rtt { rttLabel.text = "\(rtt) мс" } else { rttLabel.text = "—" }
+            if let rtt = rtt {
+                rttLabel.text = "\(rtt) " + tr("мс", "ms")
+            } else {
+                rttLabel.text = "—"
+            }
         }
 
-        // Device rows in first section
-        if let devicesStack = contentStack.arrangedSubviews[3] as? UIStackView,
-           let devicesCard = devicesStack.arrangedSubviews[1] as? UIView {
-            updateDeviceRow(in: devicesCard, tag: 1, device: inputManager.connectedGamepad)
-            updateDeviceRow(in: devicesCard, tag: 2, device: inputManager.connectedKeyboard as? GCController)
-            updateDeviceRow(in: devicesCard, tag: 3, device: inputManager.connectedMouse as? GCController)
+        // Device rows
+        updateDeviceRow(tag: 1, device: inputManager.connectedGamepad)
+        updateDeviceRow(tag: 2, device: inputManager.connectedKeyboard)
+        updateDeviceRow(tag: 3, device: inputManager.connectedMouse)
+        if let mouseRow = rowsByTag[3] {
+            let text = mouseModeText()
+            if mouseRow.valueBadge != text { mouseRow.valueBadge = text }
         }
     }
 
-    private func updateDeviceRow(in card: UIView, tag: Int, device: GCController?) {
-        for subview in card.subviews {
-            if let stack = subview as? UIStackView {
-                for row in stack.arrangedSubviews {
-                    if let rowView = row as? RowView, rowView.tag == tag {
-                        if let device = device {
-                            rowView.subtitle = device.vendorName ?? tr("Подключен", "Connected")
-                            rowView.statusDotColor = UIColor.systemGreen
-                        } else {
-                            rowView.subtitle = tag == 2 ? tr("Не подключена", "Not connected") : tr("Не подключен", "Not connected")
-                            rowView.statusDotColor = Theme.textTertiary
-                        }
-                        break
-                    }
-                }
-            }
+    private func updateDeviceRow(tag: Int, device: GCDevice?) {
+        guard let row = rowsByTag[tag] else { return }
+        let text: String
+        if let device = device {
+            text = device.vendorName ?? (tag == 2 ? tr("Подключена", "Connected") : tr("Подключен", "Connected"))
+            row.statusDotColor = UIColor.systemGreen
+        } else {
+            text = tag == 2 ? tr("Не подключена", "Not connected") : tr("Не подключен", "Not connected")
+            row.statusDotColor = Theme.textTertiary
         }
+        if row.subtitle != text { row.subtitle = text }
     }
 
     private func refreshGyroRows() {
         let enabled = inputManager.isGyroSteeringEnabled
-        // Find slider rows (tags 10, 11, 12) and enable/disable
-        for stack in contentStack.arrangedSubviews {
-            if let sectionStack = stack as? UIStackView,
-               let card = sectionStack.arrangedSubviews.last as? UIView {
-                for subview in card.subviews {
-                    if let rowStack = subview as? UIStackView {
-                        for row in rowStack.arrangedSubviews {
-                            if let rowView = row as? RowView, rowView.tag >= 10 && rowView.tag <= 12 {
-                                rowView.isUserInteractionEnabled = enabled
-                                rowView.alpha = enabled ? 1.0 : 0.5
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func refreshLanguageRow() {
-        for stack in contentStack.arrangedSubviews {
-            if let sectionStack = stack as? UIStackView,
-               let card = sectionStack.arrangedSubviews.last as? UIView {
-                for subview in card.subviews {
-                    if let rowStack = subview as? UIStackView {
-                        for row in rowStack.arrangedSubviews {
-                            if let rowView = row as? RowView, rowView.showsSelect {
-                                // Update select to current language
-                                break
-                            }
-                        }
-                    }
-                }
-            }
+        for tag in 10...12 {
+            guard let row = rowsByTag[tag] else { continue }
+            row.isUserInteractionEnabled = enabled
+            row.alpha = enabled ? 1.0 : 0.5
         }
     }
 
@@ -659,9 +675,18 @@ final class SettingsViewController: UIViewController {
     // MARK: - Status Updates
 
     private func startStatusUpdates() {
-        statusTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        statusTimer?.invalidate()
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.refreshDeviceStatus()
         }
+        // .common so the status keeps ticking while the page is being scrolled
+        RunLoop.main.add(timer, forMode: .common)
+        statusTimer = timer
+    }
+
+    private func stopStatusUpdates() {
+        statusTimer?.invalidate()
+        statusTimer = nil
     }
 
     // MARK: - Toast
@@ -695,10 +720,12 @@ final class SettingsViewController: UIViewController {
 
     func showToast(_ text: String) {
         guard let label = toastLabel else { return }
+        label.layer.removeAllAnimations()
         label.text = "  \(text)  "
-        label.sizeToFit()
-        UIView.animate(withDuration: 0.2, animations: { label.alpha = 1 }) { _ in
-            UIView.animate(withDuration: 0.2, delay: 1.8, options: [], animations: { label.alpha = 0 }) { _ in }
+        label.alpha = 0
+        UIView.animate(withDuration: 0.2, animations: { label.alpha = 1 }) { finished in
+            guard finished else { return }
+            UIView.animate(withDuration: 0.2, delay: 1.8, options: [], animations: { label.alpha = 0 })
         }
     }
 }
@@ -733,6 +760,7 @@ private class SectionCard {
                 let sep = UIView()
                 sep.backgroundColor = UIColor(cgColor: Theme.border)
                 sep.translatesAutoresizingMaskIntoConstraints = false
+                sep.isUserInteractionEnabled = false
                 card.addSubview(sep)
                 NSLayoutConstraint.activate([
                     sep.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 56), // aligned with title
@@ -742,6 +770,17 @@ private class SectionCard {
                 ])
             }
         }
+    }
+}
+
+// MARK: - SettingsScrollView
+
+/// Rows are UIControls, which a plain UIScrollView refuses to cancel - that would make the page impossible to
+/// scroll by dragging on a row. We allow cancelling for everything except the slider, so slider drags are never stolen.
+private final class SettingsScrollView: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        if view is CustomSlider { return false }
+        return true
     }
 }
 
@@ -757,10 +796,20 @@ private final class RowView: UIControl {
     var showsChevron: Bool = false { didSet { chevronImageView.isHidden = !showsChevron } }
     var showsStatusDot: Bool = false { didSet { statusDot.isHidden = !showsStatusDot } }
     var statusDotColor: UIColor = Theme.textTertiary { didSet { statusDot.backgroundColor = statusDotColor } }
-    var valueBadge: String? { didSet { badgeLabel.text = valueBadge; badgeLabel.isHidden = valueBadge == nil } }
-    var valueBadgeColor: UIColor = Theme.textSecondary { didSet { badgeLabel.textColor = valueBadgeColor } }
+    /// Plain grey text on the right side of the row (port number, version, mouse mode...).
+    var valueBadge: String? { didSet { valueLabel.text = valueBadge; valueLabel.isHidden = valueBadge == nil } }
+    var valueBadgeColor: UIColor = Theme.textSecondary { didSet { valueLabel.textColor = valueBadgeColor } }
+    /// Coloured pill on the right side of the row ("Allowed").
     var badgeText: String? { didSet { badgeView.isHidden = badgeText == nil; badgeLabel.text = badgeText } }
-    var badgeColor: UIColor = Theme.accent { didSet { badgeView.backgroundColor = badgeColor.withAlphaComponent(0.15); badgeLabel.textColor = badgeColor } }
+    var badgeColor: UIColor = Theme.accent {
+        didSet {
+            badgeView.backgroundColor = badgeColor.withAlphaComponent(0.15)
+            badgeView.layer.borderColor = badgeColor.withAlphaComponent(0.4).cgColor
+            badgeLabel.textColor = badgeColor
+        }
+    }
+    /// Only rows that actually do something light up when touched.
+    var highlightable: Bool = false
 
     // Switch
     var showsSwitch: Bool = false { didSet { switchControl.isHidden = !showsSwitch } }
@@ -774,13 +823,15 @@ private final class RowView: UIControl {
     var sliderMin: Float = 0
     var sliderMax: Float = 1
     var sliderStep: Float = 0.01
+    var sliderDefault: Float = 0
     var sliderFormat: ((Float) -> String)?
+    private var lastAppliedSliderValue: Float?
 
     // Select
     var showsSelect: Bool = false { didSet { selectControl.isHidden = !showsSelect } }
     var selectOptions: [String] = []
-    var selectSelected: String = ""
-    var selectOnChange: ((String) -> Void)?
+    var selectIndex: Int = 0
+    var selectOnChange: ((Int) -> Void)?
 
     // Search
     var searchableText: String {
@@ -796,6 +847,7 @@ private final class RowView: UIControl {
     private let subtitleLabel = UILabel()
     private let chevronImageView = UIImageView()
     private let statusDot = UIView()
+    private let valueLabel = UILabel()
     private let badgeView = UIView()
     private let badgeLabel = UILabel()
     private let switchControl = CustomSwitch()
@@ -812,7 +864,7 @@ private final class RowView: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 
     private func setup() {
-        // Use barely-visible background for hit testing (clear doesn't receive touches)
+        // Barely-visible background so the whole row is hit-testable (a fully clear view is skipped)
         backgroundColor = UIColor(white: 0, alpha: 0.01)
 
         // Icon
@@ -858,7 +910,15 @@ private final class RowView: UIControl {
         statusDot.heightAnchor.constraint(equalToConstant: 8).isActive = true
         statusDot.isUserInteractionEnabled = false
 
-        // Badge
+        // Value text (right side)
+        valueLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        valueLabel.textColor = Theme.textSecondary
+        valueLabel.lineBreakMode = .byTruncatingTail
+        valueLabel.isHidden = true
+        valueLabel.isUserInteractionEnabled = false
+        valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        // Badge pill
         badgeView.layer.cornerRadius = 10
         badgeView.layer.borderWidth = 1 / UIScreen.main.scale
         badgeView.isHidden = true
@@ -889,10 +949,16 @@ private final class RowView: UIControl {
         slider.maximumValue = 1
         slider.value = 0
         slider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
+        slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        slider.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 70).isActive = true
 
         sliderValueLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         sliderValueLabel.textColor = Theme.textPrimary
         sliderValueLabel.textAlignment = .right
+        sliderValueLabel.isUserInteractionEnabled = false
+        sliderValueLabel.translatesAutoresizingMaskIntoConstraints = false
+        sliderValueLabel.widthAnchor.constraint(equalToConstant: 44).isActive = true
         sliderValueLabel.setContentHuggingPriority(.required, for: .horizontal)
         sliderValueLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
@@ -904,7 +970,7 @@ private final class RowView: UIControl {
         selectControl.addTarget(self, action: #selector(selectChanged), for: .valueChanged)
 
         // Right stack
-        let rightStack = UIStackView(arrangedSubviews: [statusDot, badgeView, sliderStack, switchControl, selectControl, chevronImageView])
+        let rightStack = UIStackView(arrangedSubviews: [statusDot, valueLabel, badgeView, sliderStack, switchControl, selectControl, chevronImageView])
         rightStack.axis = .horizontal
         rightStack.alignment = .center
         rightStack.spacing = 8
@@ -915,6 +981,7 @@ private final class RowView: UIControl {
         mainStack.axis = .horizontal
         mainStack.alignment = .center
         mainStack.distribution = .equalSpacing
+        mainStack.spacing = 8
         mainStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(mainStack)
 
@@ -926,19 +993,44 @@ private final class RowView: UIControl {
             mainStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
         ])
 
-        // Touch feedback
-        addTarget(self, action: #selector(touchDown), for: .touchDown)
-        addTarget(self, action: #selector(touchUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        // A tap on the row itself flips a switch row (the switch control handles taps on itself)
+        addTarget(self, action: #selector(rowTapped), for: .touchUpInside)
+    }
+
+    // MARK: Touch handling
+
+    /// The stacks inside the row are ordinary interactive views; left alone they become the hit view and the row
+    /// (a UIControl) never receives its touch-up event - that is why nothing in Settings reacted to taps.
+    /// So: hand the touch to the control the finger is on (switch / slider / select), otherwise to the row itself.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard isUserInteractionEnabled, !isHidden, alpha > 0.01, self.point(inside: point, with: event) else { return nil }
+        let candidates: [UIView?] = [
+            showsSelect ? selectControl : nil,
+            showsSwitch ? switchControl : nil,
+            showsSlider ? slider : nil,
+        ]
+        for case let control? in candidates {
+            let local = control.convert(point, from: self)
+            if control.point(inside: local, with: event) {
+                return control.hitTest(local, with: event) ?? control
+            }
+        }
+        return self
     }
 
     override var isHighlighted: Bool {
         didSet {
-            backgroundColor = isHighlighted ? Theme.surfaceHighlight : UIColor(white: 0, alpha: 0.01)
+            let lit = isHighlighted && highlightable
+            backgroundColor = lit ? Theme.surfaceHighlight : UIColor(white: 0, alpha: 0.01)
         }
     }
 
-    @objc private func touchDown() { backgroundColor = Theme.surfaceHighlight }
-    @objc private func touchUp() { backgroundColor = UIColor(white: 0, alpha: 0.01) }
+    @objc private func rowTapped() {
+        guard showsSwitch else { return }
+        switchControl.isOn.toggle()
+        switchChanged()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
 
     @objc private func switchChanged() {
         UserDefaults.standard.set(switchControl.isOn, forKey: switchKey)
@@ -946,11 +1038,18 @@ private final class RowView: UIControl {
     }
 
     @objc private func sliderChanged() {
-        let stepped = round((slider.value - sliderMin) / sliderStep) * sliderStep + sliderMin
+        var stepped = slider.value
+        if sliderStep > 0 {
+            stepped = round((slider.value - sliderMin) / sliderStep) * sliderStep + sliderMin
+        }
         let clamped = min(max(stepped, sliderMin), sliderMax)
         if clamped != slider.value { slider.value = clamped }
+        // Dragging produces many events per second; only act when the snapped value really changed.
+        if let last = lastAppliedSliderValue, last == clamped { return }
+        lastAppliedSliderValue = clamped
+
         UserDefaults.standard.set(Double(clamped), forKey: sliderKey)
-        sliderValueLabel.text = sliderFormat?(clamped) ?? String(format: "%.2f", clamped)
+        sliderValueLabel.text = sliderFormat?(clamped) ?? String(format: "%.2f", Double(clamped))
         // Notify InputManager if gyro
         if sliderKey.contains("gyro") {
             switch sliderKey {
@@ -963,10 +1062,10 @@ private final class RowView: UIControl {
     }
 
     @objc private func selectChanged() {
-        selectOnChange?(selectControl.selectedValue)
+        selectOnChange?(selectControl.selectedIndex)
     }
 
-    // Called after init to configure dynamic parts
+    // Called after the properties are set to load the stored values into the controls
     func configure() {
         // Switch
         if showsSwitch {
@@ -977,15 +1076,21 @@ private final class RowView: UIControl {
         if showsSlider {
             slider.minimumValue = sliderMin
             slider.maximumValue = sliderMax
-            let val = Float(UserDefaults.standard.double(forKey: sliderKey))
-            slider.value = val == 0 && sliderMin > 0 ? sliderMin : val
-            sliderValueLabel.text = sliderFormat?(slider.value) ?? String(format: "%.2f", slider.value)
+            let stored: Float
+            if let number = UserDefaults.standard.object(forKey: sliderKey) as? NSNumber {
+                stored = number.floatValue
+            } else {
+                stored = sliderDefault
+            }
+            slider.value = min(max(stored, sliderMin), sliderMax)
+            lastAppliedSliderValue = slider.value
+            sliderValueLabel.text = sliderFormat?(slider.value) ?? String(format: "%.2f", Double(slider.value))
         }
 
         // Select
         if showsSelect {
             selectControl.options = selectOptions
-            selectControl.selectedValue = selectSelected
+            selectControl.selectedIndex = selectIndex
         }
     }
 }
@@ -996,7 +1101,7 @@ private final class CustomSwitch: UIControl {
     private let track = UIView()
     private let thumb = UIView()
 
-    var isOn: Bool = false { didSet { updateUI(animated: true) } }
+    var isOn: Bool = false { didSet { updateUI(animated: window != nil) } }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1008,6 +1113,11 @@ private final class CustomSwitch: UIControl {
     private func setup() {
         backgroundColor = .clear
         isUserInteractionEnabled = true
+
+        // The track and thumb must NOT take touches themselves, otherwise they become the hit view
+        // and the switch (a UIControl) never gets its touch-up event.
+        track.isUserInteractionEnabled = false
+        thumb.isUserInteractionEnabled = false
 
         track.backgroundColor = Theme.switchOff
         track.layer.cornerRadius = 13
@@ -1042,6 +1152,11 @@ private final class CustomSwitch: UIControl {
         updateUI(animated: false)
     }
 
+    /// A bit more forgiving than the 46x26 visual size.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return bounds.insetBy(dx: -8, dy: -14).contains(point)
+    }
+
     @objc private func toggle() {
         isOn.toggle()
         sendActions(for: .valueChanged)
@@ -1063,14 +1178,19 @@ private final class CustomSwitch: UIControl {
 
 // MARK: - CustomSlider
 
+/// Slider drawn with plain frames (no constraints are added or changed during layout) and driven by
+/// UIControl touch tracking, so taps on the track and drags both work and report every change.
 private final class CustomSlider: UIControl {
     private let track = UIView()
     private let fill = UIView()
     private let thumb = UIView()
+    private let thumbSize: CGFloat = 20
 
-    var minimumValue: Float = 0 { didSet { updateThumb() } }
-    var maximumValue: Float = 1 { didSet { updateThumb() } }
-    var value: Float = 0 { didSet { updateThumb() } }
+    var minimumValue: Float = 0 { didSet { setNeedsLayout() } }
+    var maximumValue: Float = 1 { didSet { setNeedsLayout() } }
+    var value: Float = 0 { didSet { setNeedsLayout() } }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: 110, height: 28) }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1082,83 +1202,84 @@ private final class CustomSlider: UIControl {
     private func setup() {
         backgroundColor = .clear
 
-        track.backgroundColor = Theme.switchOff
+        track.isUserInteractionEnabled = false
+        fill.isUserInteractionEnabled = false
+        thumb.isUserInteractionEnabled = false
+
+        track.backgroundColor = UIColor(white: 1, alpha: 0.18)
         track.layer.cornerRadius = 2
-        track.translatesAutoresizingMaskIntoConstraints = false
         addSubview(track)
 
         fill.backgroundColor = Theme.accent
         fill.layer.cornerRadius = 2
-        fill.translatesAutoresizingMaskIntoConstraints = false
-        track.addSubview(fill)
+        addSubview(fill)
 
         thumb.backgroundColor = .white
-        thumb.layer.cornerRadius = 9
+        thumb.layer.cornerRadius = thumbSize / 2
         thumb.layer.shadowColor = UIColor.black.cgColor
         thumb.layer.shadowRadius = 3
         thumb.layer.shadowOpacity = 0.4
         thumb.layer.shadowOffset = CGSize(width: 0, height: 2)
-        thumb.translatesAutoresizingMaskIntoConstraints = false
         addSubview(thumb)
-
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 18),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 115),
-
-            track.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
-            track.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9),
-            track.centerYAnchor.constraint(equalTo: centerYAnchor),
-            track.heightAnchor.constraint(equalToConstant: 4),
-
-            fill.leadingAnchor.constraint(equalTo: track.leadingAnchor),
-            fill.topAnchor.constraint(equalTo: track.topAnchor),
-            fill.bottomAnchor.constraint(equalTo: track.bottomAnchor),
-
-            thumb.widthAnchor.constraint(equalToConstant: 18),
-            thumb.heightAnchor.constraint(equalToConstant: 18),
-            thumb.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan))
-        addGestureRecognizer(pan)
-        addTarget(self, action: #selector(touchBegan), for: .touchDown)
-        addTarget(self, action: #selector(touchEnded), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-
-        updateThumb()
-    }
-
-    @objc private func touchBegan() {
-        UIView.animate(withDuration: 0.1) { self.thumb.transform = CGAffineTransform(scaleX: 1.2, y: 1.2) }
-    }
-
-    @objc private func touchEnded() {
-        UIView.animate(withDuration: 0.15) { self.thumb.transform = .identity }
-    }
-
-    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-        let location = gesture.location(in: self)
-        let trackMinX = track.frame.minX
-        let trackMaxX = track.frame.maxX
-        let clampedX = min(max(location.x, trackMinX), trackMaxX)
-        let progress = (clampedX - trackMinX) / (trackMaxX - trackMinX)
-        let newValue = minimumValue + Float(progress) * (maximumValue - minimumValue)
-        value = newValue
-        if gesture.state == .ended || gesture.state == .cancelled {
-            sendActions(for: .valueChanged)
-        }
-    }
-
-    private func updateThumb() {
-        let progress = (value - minimumValue) / (maximumValue - minimumValue)
-        let trackWidth = track.bounds.width
-        let thumbX = track.frame.minX + CGFloat(progress) * trackWidth
-        fill.widthAnchor.constraint(equalToConstant: max(0, thumbX - track.frame.minX)).isActive = true
-        thumb.center.x = thumbX
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        updateThumb()
+        let trackHeight: CGFloat = 4
+        let trackX = thumbSize / 2
+        let trackWidth = max(0, bounds.width - thumbSize)
+        track.frame = CGRect(x: trackX, y: (bounds.height - trackHeight) / 2, width: trackWidth, height: trackHeight)
+
+        let range = maximumValue - minimumValue
+        let progress: CGFloat = range > 0 ? CGFloat(min(max((value - minimumValue) / range, 0), 1)) : 0
+        let thumbX = trackX + progress * trackWidth
+        fill.frame = CGRect(x: trackX, y: track.frame.minY, width: thumbX - trackX, height: trackHeight)
+        thumb.bounds = CGRect(x: 0, y: 0, width: thumbSize, height: thumbSize)
+        thumb.center = CGPoint(x: thumbX, y: bounds.midY)
+    }
+
+    /// Easier to grab than the 20 pt thumb.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return bounds.insetBy(dx: -4, dy: -14).contains(point)
+    }
+
+    // MARK: Touch tracking
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        UIView.animate(withDuration: 0.1) { self.thumb.transform = CGAffineTransform(scaleX: 1.2, y: 1.2) }
+        updateValue(with: touch)
+        return true
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        updateValue(with: touch)
+        return true
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        if let touch = touch { updateValue(with: touch) }
+        releaseThumb()
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        releaseThumb()
+    }
+
+    private func releaseThumb() {
+        UIView.animate(withDuration: 0.15) { self.thumb.transform = .identity }
+    }
+
+    private func updateValue(with touch: UITouch) {
+        let minX = thumbSize / 2
+        let maxX = bounds.width - thumbSize / 2
+        guard maxX > minX else { return }
+        let x = touch.location(in: self).x
+        let progress = Float(min(max((x - minX) / (maxX - minX), 0), 1))
+        let newValue = minimumValue + progress * (maximumValue - minimumValue)
+        if newValue != value {
+            value = newValue
+            sendActions(for: .valueChanged)
+        }
     }
 }
 
@@ -1169,8 +1290,9 @@ private final class CustomSelect: UIControl {
     private let chevron = UIImageView()
     private let button = UIButton(type: .system)
 
-    var options: [String] = [] { didSet { updateMenu() } }
-    var selectedValue: String = "" { didSet { label.text = selectedValue } }
+    var options: [String] = [] { didSet { refresh() } }
+    var selectedIndex: Int = 0 { didSet { refresh() } }
+    var selectedValue: String { options.indices.contains(selectedIndex) ? options[selectedIndex] : "" }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1184,19 +1306,22 @@ private final class CustomSelect: UIControl {
 
         label.font = .systemFont(ofSize: 15, weight: .semibold)
         label.textColor = Theme.textPrimary
+        label.isUserInteractionEnabled = false
 
         chevron.image = UIImage(systemName: "chevron.up.chevron.down")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
         chevron.tintColor = Theme.textTertiary
+        chevron.isUserInteractionEnabled = false
 
         let hStack = UIStackView(arrangedSubviews: [label, chevron])
         hStack.axis = .horizontal
         hStack.alignment = .center
         hStack.spacing = 6
         hStack.translatesAutoresizingMaskIntoConstraints = false
+        hStack.isUserInteractionEnabled = false
         addSubview(hStack)
 
+        // Transparent button on top of the label: tapping it opens the menu
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(self, action: #selector(showMenu), for: .touchUpInside)
         addSubview(button)
 
         NSLayoutConstraint.activate([
@@ -1211,23 +1336,23 @@ private final class CustomSelect: UIControl {
             button.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
 
-        updateMenu()
+        refresh()
     }
 
-    private func updateMenu() {
+    /// Updates the shown title and rebuilds the menu so the checkmark follows the selection.
+    private func refresh() {
+        label.text = selectedValue
         var actions: [UIAction] = []
-        for opt in options {
-            actions.append(UIAction(title: opt, state: opt == selectedValue ? .on : .off) { [weak self] _ in
-                self?.selectedValue = opt
-                self?.sendActions(for: .valueChanged)
+        for (index, title) in options.enumerated() {
+            actions.append(UIAction(title: title, state: index == selectedIndex ? .on : .off) { [weak self] _ in
+                guard let self = self else { return }
+                self.selectedIndex = index
+                self.sendActions(for: .valueChanged)
             })
         }
-        let menu = UIMenu(title: "", children: actions)
-        button.menu = menu
+        button.menu = UIMenu(title: "", children: actions)
         button.showsMenuAsPrimaryAction = true
     }
-
-    @objc private func showMenu() { /* handled by showsMenuAsPrimaryAction */ }
 }
 
 // MARK: - Theme Extension
@@ -1479,8 +1604,8 @@ private final class GamepadTestViewController: UIViewController {
             label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
         ])
 
-        timer = Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] _ in
-            self?.updateDisplay()
+        timer = Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] timer in
+            if let self = self { self.updateDisplay() } else { timer.invalidate() }
         }
         updateDisplay()
     }
@@ -1551,8 +1676,8 @@ private final class KeyboardTestViewController: UIViewController {
             label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
         ])
 
-        Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] _ in
-            self?.updateDisplay()
+        Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] timer in
+            if let self = self { self.updateDisplay() } else { timer.invalidate() }
         }
         updateDisplay()
     }
@@ -1603,8 +1728,8 @@ private final class MouseTestViewController: UIViewController {
             label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
         ])
 
-        Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] _ in
-            self?.updateDisplay()
+        Timer.scheduledTimer(withTimeInterval: 1/60, repeats: true) { [weak self] timer in
+            if let self = self { self.updateDisplay() } else { timer.invalidate() }
         }
         updateDisplay()
     }
@@ -1619,11 +1744,11 @@ private final class MouseTestViewController: UIViewController {
         var lines = ["\(mouse.vendorName ?? "Unknown")", ""]
         let mode = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
         lines += [
-            "Режим: \(mode == .shooter ? "Shooter" : "Racing")",
+            tr("Режим", "Mode") + ": \(mode == .shooter ? "Shooter" : "Racing")",
             "",
-            "Правый стик (RX,RY): \(inputManager.mouseInput.rx), \(inputManager.mouseInput.ry)",
+            tr("Правый стик", "Right stick") + " (RX,RY): \(inputManager.mouseInput.rx), \(inputManager.mouseInput.ry)",
             "L2: \(inputManager.mouseInput.l2)  R2: \(inputManager.mouseInput.r2)",
-            "Кнопки: \(String(inputManager.mouseInput.buttons, radix: 16))",
+            tr("Кнопки", "Buttons") + ": \(String(inputManager.mouseInput.buttons, radix: 16))",
         ]
         if let mi = mouse.mouseInput {
             lines += [

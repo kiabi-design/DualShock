@@ -141,11 +141,11 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         session.dataTask(with: request) { data, response, error in
             DispatchQueue.main.async {
                 if let error = error {
-                    completion(false, "Сеть: \(error.localizedDescription)")
+                    completion(false, tr("Сеть: \(error.localizedDescription)", "Network: \(error.localizedDescription)"))
                     return
                 }
                 guard let http = response as? HTTPURLResponse else {
-                    completion(false, "Нет HTTP-ответа")
+                    completion(false, tr("Нет HTTP-ответа", "No HTTP response"))
                     return
                 }
                 if http.statusCode == 200, let data = data, let text = String(data: data, encoding: .utf8) {
@@ -157,9 +157,9 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
                             version = "v" + String(after[vRange])
                         }
                     }
-                    completion(true, "PS4 доступна (\(version))")
+                    completion(true, tr("PS4 доступна (\(version))", "PS4 reachable (\(version))"))
                 } else {
-                    completion(false, "PS4 ответила кодом \(http.statusCode)")
+                    completion(false, tr("PS4 ответила кодом \(http.statusCode)", "PS4 replied with code \(http.statusCode)"))
                 }
             }
         }.resume()

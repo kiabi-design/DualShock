@@ -8,7 +8,8 @@ private var appLanguageOverride: String? {
 
 /// Returns localized string. Uses manual override if set, otherwise system language.
 func tr(_ ru: String, _ en: String) -> String {
-    let lang = appLanguageOverride ?? Locale.preferredLanguages.first ?? "en"
+    var lang = Locale.preferredLanguages.first ?? "en"
+    if let saved = appLanguageOverride, saved == "ru" || saved == "en" { lang = saved }
     return lang.hasPrefix("ru") ? ru : en
 }
 
@@ -40,7 +41,11 @@ enum AppLanguage: String, CaseIterable {
     }
 
     func select() {
-        UserDefaults.standard.set(code, forKey: "appLanguage")
+        if let code = code {
+            UserDefaults.standard.set(code, forKey: "appLanguage")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "appLanguage")
+        }
     }
 }
 

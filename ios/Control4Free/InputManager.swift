@@ -92,12 +92,11 @@ final class InputManager {
 
     private func loadGyroSteeringSettings() {
         _gyroSteeringEnabled = UserDefaults.standard.bool(forKey: "gyroSteeringEnabled")
-        _gyroSteeringSensitivity = UserDefaults.standard.double(forKey: "gyroSteeringSensitivity")
-        if _gyroSteeringSensitivity == 0 { _gyroSteeringSensitivity = 1.0 }
-        _gyroSteeringDeadzone = UserDefaults.standard.double(forKey: "gyroSteeringDeadzone")
-        if _gyroSteeringDeadzone == 0 { _gyroSteeringDeadzone = 0.05 }
-        _gyroSteeringSmoothing = UserDefaults.standard.double(forKey: "gyroSteeringSmoothing")
-        if _gyroSteeringSmoothing == 0 { _gyroSteeringSmoothing = 0.85 }
+        // A stored 0 is a legitimate value (e.g. zero deadzone), so only fall back when nothing was saved.
+        let defaults = UserDefaults.standard
+        _gyroSteeringSensitivity = defaults.object(forKey: "gyroSteeringSensitivity") != nil ? defaults.double(forKey: "gyroSteeringSensitivity") : 1.0
+        _gyroSteeringDeadzone = defaults.object(forKey: "gyroSteeringDeadzone") != nil ? defaults.double(forKey: "gyroSteeringDeadzone") : 0.05
+        _gyroSteeringSmoothing = defaults.object(forKey: "gyroSteeringSmoothing") != nil ? defaults.double(forKey: "gyroSteeringSmoothing") : 0.85
         gyroSteeringZeroRoll = UserDefaults.standard.double(forKey: "gyroSteeringZeroRoll")
         if _gyroSteeringEnabled {
             startGyroSteering()
@@ -146,6 +145,18 @@ final class InputManager {
     func setGyroSteeringSmoothing(_ value: Double) {
         _gyroSteeringSmoothing = max(0, min(0.99, value))
         saveGyroSteeringSettings()
+    }
+
+    /// Back to factory values (used by "Reset All" in Settings so the cached values don't overwrite the reset).
+    func resetGyroSteeringSettings() {
+        let wasEnabled = _gyroSteeringEnabled
+        _gyroSteeringEnabled = false
+        _gyroSteeringSensitivity = 1.0
+        _gyroSteeringDeadzone = 0.05
+        _gyroSteeringSmoothing = 0.85
+        gyroSteeringZeroRoll = 0
+        saveGyroSteeringSettings()
+        if wasEnabled { stopGyroSteering() }
     }
 
     func calibrateGyroSteeringZero() {
