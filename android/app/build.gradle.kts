@@ -106,7 +106,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
     // WebRTC - Google official AAR (use known working version)
-    implementation("io.pristine:libjingle:11139@aar")
+    // WebRTC - Use JitPack version from a maintained fork
+implementation("com.github.webrtc:webrtc:1.0.32006")
 
     // Network - Ktor
     val ktor_version = "3.0.0"
