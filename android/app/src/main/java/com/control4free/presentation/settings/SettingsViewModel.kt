@@ -13,7 +13,9 @@ import com.control4free.domain.repository.QRRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.Triple
 
 data class SettingsUiState(
     val host: String = "",
@@ -52,21 +54,38 @@ class SettingsViewModel(
 
     private fun observe() {
         viewModelScope.launch {
-            combine(
+            // Combine first 5 flows
+            val combined1 = combine(
                 preferencesRepository.host,
                 ps4Repository.rtt,
                 inputRepository.connectedGamepad,
                 inputRepository.connectedKeyboard,
-                inputRepository.connectedMouse,
+                inputRepository.connectedMouse
+            ) { host: String, rtt: Int, gamepad: String?, keyboard: Boolean, mouse: Boolean ->
+                Triple(host, rtt, gamepad, keyboard, mouse)
+            }
+
+            // Combine next 3 flows
+            val combined2 = combine(
                 inputRepository.gyroSteeringEnabled,
                 inputRepository.mouseMode,
-                preferencesRepository.globalOpacity,
+                preferencesRepository.globalOpacity
+            ) { gyroEnabled: Boolean, mouseMode: InputRepository.MouseMode, opacity: Float ->
+                Triple(gyroEnabled, mouseMode, opacity)
+            }
+
+            // Combine last 3 flows
+            val combined3 = combine(
                 preferencesRepository.appLanguage,
                 layoutRepository.layout,
                 inputRepository.keyMapping
-            ) { host: String, rtt: Int, gamepad: String?, keyboard: Boolean, mouse: Boolean,
-                gyroEnabled: Boolean, mouseMode: InputRepository.MouseMode, opacity: Float,
-                lang: String?, layout: Map<Kind, ElementLayout>, keyMapping: Map<String, Kind> ->
+            ) { lang: String?, layout: Map<Kind, ElementLayout>, keyMapping: Map<String, Kind> ->
+                Triple(lang, layout, keyMapping)
+            }
+
+            // Combine all three intermediate results
+            combine(combined1, combined2, combined3) { (host, rtt, gamepad, keyboard, mouse),
+                (gyroEnabled, mouseMode, opacity), (lang, layout, keyMapping) ->
                 _uiState.value = _uiState.value.copy(
                     host = host,
                     rtt = rtt.takeIf { it > 0 },
