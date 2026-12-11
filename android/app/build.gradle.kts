@@ -106,7 +106,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
     // WebRTC - Google official AAR (use known working version)
-    implementation("org.webrtc:google-webrtc:1.0.32006")
+    implementation("org.webrtc:google-webrtc:106.5249216.0.0")
 
     // Network - Ktor
     val ktor_version = "3.0.0"
