@@ -12,6 +12,7 @@ import com.control4free.domain.repository.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 sealed interface ControllerUiState {
@@ -51,27 +52,55 @@ class ControllerViewModel(
         loadTapHaptics()
     }
 
+    // Intermediate data classes for nested combines (max 5 flows per combine)
+    private data class Combined1(
+        val state: com.control4free.domain.model.ClientState,
+        val pads: List<com.control4free.domain.model.PadInfo>,
+        val rtt: Int,
+        val padLost: Boolean,
+        val rumble: com.control4free.domain.model.Rumble
+    )
+
+    private data class Combined2(
+        val combined1: Combined1,
+        val gamepad: Boolean,
+        val keyboard: Boolean,
+        val layout: Map<Kind, com.control4free.domain.model.ElementLayout>,
+        val opacity: Float
+    )
+
     private fun observe() {
         viewModelScope.launch {
             combine(
-                ps4Repository.state,
-                ps4Repository.pads,
-                ps4Repository.rtt,
-                ps4Repository.padLost,
-                ps4Repository.rumble,
+                combine(
+                    ps4Repository.state,
+                    ps4Repository.pads,
+                    ps4Repository.rtt,
+                    ps4Repository.padLost,
+                    ps4Repository.rumble
+                ) { state, pads, rtt, padLost, rumble -> Combined1(state, pads, rtt, padLost, rumble) },
                 inputRepository.connectedGamepad,
                 inputRepository.connectedKeyboard,
                 layoutRepository.layout,
                 preferencesRepository.globalOpacity
-            ) { state, pads, rtt, _, rumble, gamepad, keyboard, layout, opacity ->
+            ) { combined1, gamepad, keyboard, layout, opacity ->
+                Combined2(combined1, gamepad, keyboard, layout, opacity)
+            }.collect { combined2 ->
+                val c1 = combined2.combined1
                 // Handle rumble
-                rumble.let { hapticsRepository.rumble(it.large, it.small) }
+                c1.rumble.let { hapticsRepository.rumble(it.large, it.small) }
 
-                when (state) {
+                // Handle padLost
+                if (c1.padLost) {
+                    _uiState.value = ControllerUiState.PadLost
+                    return@collect
+                }
+
+                when (c1.state) {
                     is com.control4free.domain.model.ClientState.Connected -> {
-                        val wantedPad = pads.find { it.mine }?.pad
+                        val wantedPad = c1.pads.find { it.mine }?.pad
                         val statusText = wantedPad?.let { pad ->
-                            pads.find { it.pad == pad }?.let { info ->
+                            c1.pads.find { it.pad == pad }?.let { info ->
                                 when (info.state) {
                                     "select" -> "Выберите пользователя на PS4"
                                     "ready" -> if (info.user.isBlank()) info.name else info.user
@@ -81,48 +110,45 @@ class ControllerViewModel(
                                 }
                             }
                         } ?: "…"
-                        val rttText = if (rtt > 0) " · $rtt мс" else ""
+                        val rttText = if (c1.rtt > 0) " · ${c1.rtt} мс" else ""
                         val indicators = buildString {
-                            if (gamepad) append(" 🎮")
-                            if (keyboard) append(" ⌨")
+                            if (combined2.gamepad) append(" 🎮")
+                            if (combined2.keyboard) append(" ⌨")
                         }
                         _uiState.value = ControllerUiState.Connected(
                             statusText = "$statusText$rttText$indicators",
-                            rtt = rtt,
-                            hasGamepad = gamepad,
-                            hasKeyboard = keyboard,
-                            layout = layout,
-                            globalOpacity = opacity
+                            rtt = c1.rtt,
+                            hasGamepad = combined2.gamepad,
+                            hasKeyboard = combined2.keyboard,
+                            layout = combined2.layout,
+                            globalOpacity = combined2.opacity
                         )
                     }
                     is com.control4free.domain.model.ClientState.Reconnecting -> {
                         _uiState.value = ControllerUiState.Connected(
                             statusText = "Переподключение…",
                             rtt = null,
-                            hasGamepad = gamepad,
-                            hasKeyboard = keyboard,
-                            layout = layout,
-                            globalOpacity = opacity
+                            hasGamepad = combined2.gamepad,
+                            hasKeyboard = combined2.keyboard,
+                            layout = combined2.layout,
+                            globalOpacity = combined2.opacity
                         )
                     }
                     is com.control4free.domain.model.ClientState.Connecting -> {
                         _uiState.value = ControllerUiState.Connected(
                             statusText = "Подключение…",
                             rtt = null,
-                            hasGamepad = gamepad,
-                            hasKeyboard = keyboard,
-                            layout = layout,
-                            globalOpacity = opacity
+                            hasGamepad = combined2.gamepad,
+                            hasKeyboard = combined2.keyboard,
+                            layout = combined2.layout,
+                            globalOpacity = combined2.opacity
                         )
                     }
                     else -> {
                         _uiState.value = ControllerUiState.Disconnected("Нет связи")
                     }
                 }
-            }.collect()
-
-            // Pad lost
-            ps4Repository.padLost.collect { _uiState.value = ControllerUiState.PadLost }
+            }
         }
     }
 
