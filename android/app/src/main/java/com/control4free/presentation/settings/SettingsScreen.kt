@@ -2,17 +2,20 @@ package com.control4free.presentation.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.control4free.domain.repository.InputRepository
 
 @Composable
 fun SettingsScreen(
@@ -118,14 +121,12 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
-                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) },
-                            label = { Text("Shooter (LMB=R2, RMB=L2)") }
-                        )
+                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
+                        ) { Text("Shooter (LMB=R2, RMB=L2)") }
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
-                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) },
-                            label = { Text("Racing (только правый стик)") }
-                        )
+                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
+                        ) { Text("Racing (только правый стик)") }
                     }
                 }
             }
@@ -170,19 +171,16 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.appLanguage == null,
-                            onClick = { viewModel.onLanguageChanged(null) },
-                            label = { Text("Системный") }
-                        )
+                            onClick = { viewModel.onLanguageChanged(null) }
+                        ) { Text("Системный") }
                         RadioButton(
                             selected = uiState.appLanguage == "ru",
-                            onClick = { viewModel.onLanguageChanged("ru") },
-                            label = { Text("Русский") }
-                        )
+                            onClick = { viewModel.onLanguageChanged("ru") }
+                        ) { Text("Русский") }
                         RadioButton(
                             selected = uiState.appLanguage == "en",
-                            onClick = { viewModel.onLanguageChanged("en") },
-                            label = { Text("English") }
-                        )
+                            onClick = { viewModel.onLanguageChanged("en") }
+                        ) { Text("English") }
                     }
                 }
             }
