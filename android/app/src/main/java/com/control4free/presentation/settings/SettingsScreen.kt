@@ -124,13 +124,13 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
-                            onCheckedChange = { if (it) viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) }
                         ) {
                             Text("Shooter (LMB=R2, RMB=L2)")
                         }
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
-                            onCheckedChange = { if (it) viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) }
                         ) {
                             Text("Racing (только правый стик)")
                         }
@@ -178,19 +178,19 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.appLanguage == null,
-                            onCheckedChange = { if (it) viewModel.onLanguageChanged(null) }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged(null) }
                         ) {
                             Text("Системный")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "ru",
-                            onCheckedChange = { if (it) viewModel.onLanguageChanged("ru") }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("ru") }
                         ) {
                             Text("Русский")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "en",
-                            onCheckedChange = { if (it) viewModel.onLanguageChanged("en") }
+                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("en") }
                         ) {
                             Text("English")
                         }
