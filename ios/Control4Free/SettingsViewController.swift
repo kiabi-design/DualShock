@@ -643,8 +643,8 @@ final class SettingsViewController: UIViewController {
         if let devicesStack = contentStack.arrangedSubviews[3] as? UIStackView,
            let devicesCard = devicesStack.arrangedSubviews[1] as? UIView {
             updateDeviceRow(in: devicesCard, tag: 1, device: inputManager.connectedGamepad)
-            updateDeviceRow(in: devicesCard, tag: 2, device: inputManager.connectedKeyboard)
-            updateDeviceRow(in: devicesCard, tag: 3, device: inputManager.connectedMouse)
+            updateDeviceRow(in: devicesCard, tag: 2, device: inputManager.connectedKeyboard as GCController?)
+            updateDeviceRow(in: devicesCard, tag: 3, device: inputManager.connectedMouse as GCController?)
         }
     }
 
