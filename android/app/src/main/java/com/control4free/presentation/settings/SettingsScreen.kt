@@ -87,9 +87,9 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        DeviceStatusChip("🎮 Геймпад", uiState.hasGamepad)
-                        DeviceStatusChip("⌨ Клавиатура", uiState.hasKeyboard)
-                        DeviceStatusChip("🖱 Мышь", uiState.hasMouse)
+                        DeviceStatusChip("🎮 Геймпад", uiState.hasGamepad, Modifier.weight(1f))
+                        DeviceStatusChip("⌨ Клавиатура", uiState.hasKeyboard, Modifier.weight(1f))
+                        DeviceStatusChip("🖱 Мышь", uiState.hasMouse, Modifier.weight(1f))
                     }
                 }
             }
@@ -125,14 +125,14 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.SHOOTER,
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) },
+                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.SHOOTER) },
                             interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Shooter (LMB=R2, RMB=L2)")
                         }
                         RadioButton(
                             selected = uiState.mouseMode == InputRepository.MouseMode.RACING,
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) },
+                            onClick = { viewModel.onMouseModeChanged(InputRepository.MouseMode.RACING) },
                             interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Racing (только правый стик)")
@@ -181,21 +181,21 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(
                             selected = uiState.appLanguage == null,
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged(null) },
+                            onClick = { viewModel.onLanguageChanged(null) },
                             interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Системный")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "ru",
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("ru") },
+                            onClick = { viewModel.onLanguageChanged("ru") },
                             interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("Русский")
                         }
                         RadioButton(
                             selected = uiState.appLanguage == "en",
-                            onCheckedChange = { isChecked: Boolean -> if (isChecked) viewModel.onLanguageChanged("en") },
+                            onClick = { viewModel.onLanguageChanged("en") },
                             interactionSource = remember { MutableInteractionSource() }
                         ) {
                             Text("English")
@@ -223,15 +223,15 @@ fun SettingsScreen(
 }
 
 @Composable
-fun DeviceStatusChip(label: String, connected: Boolean) {
+fun DeviceStatusChip(label: String, connected: Boolean, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .padding(12.dp)
             .background(
                 if (connected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 RoundedCornerShape(12.dp)
             )
+            .fillMaxWidth()
     ) {
         Text(
             text = label,
