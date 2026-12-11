@@ -223,7 +223,7 @@ class ControllerViewModel(
     fun restoreKind(kind: Kind) {
         _uiState.value = (_uiState.value as? ControllerUiState.Connected)?.let { connected ->
             val newLayout = connected.layout.toMutableMap()
-            newLayout[kind] = kind.defaultLayout.withPosition(0.5f, 0.5f)
+            newLayout[kind] = kind.defaultLayout().withPosition(0.5f, 0.5f)
             connected.copy(layout = newLayout, selectedKind = kind)
         } ?: _uiState.value
         commitLayout()

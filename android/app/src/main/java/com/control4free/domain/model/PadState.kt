@@ -100,7 +100,7 @@ enum class Kind(
 
     fun isAnalog(): Boolean = this == L2 || this == R2
 
-    val defaultLayout: ElementLayout = ElementLayout(
+    fun defaultLayout(): ElementLayout = ElementLayout(
         cx = when (this) {
             L2 -> 0.07f; L1 -> 0.19f; R1 -> 0.81f; R2 -> 0.93f
             SHARE -> 0.37f; OPTIONS -> 0.63f

@@ -23,7 +23,6 @@ import com.control4free.presentation.keymapping.KeyMappingViewModel
 import com.control4free.presentation.padselect.PadSelectViewModel
 import com.control4free.presentation.settings.SettingsViewModel
 import kotlinx.serialization.json.Json
-import org.koin.android.context.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.parameter.get
@@ -33,7 +32,7 @@ import org.koin.dsl.single
 import org.koin.dsl.factory
 import org.webrtc.PeerConnectionFactory
 
-val appModule = module {
+fun appModule(context: Context): Module = module {
     // JSON
     single { Json { ignoreUnknownKeys = true } }
 
@@ -48,19 +47,19 @@ val appModule = module {
     single<DiscoveryRepository> { DiscoveryRepositoryImpl() }
 
     // Input
-    single<InputRepository> { InputRepositoryImpl(androidContext(), get()) }
+    single<InputRepository> { InputRepositoryImpl(context, get()) }
 
     // Haptics
-    single<HapticsRepository> { HapticsRepositoryImpl(androidContext()) }
+    single<HapticsRepository> { HapticsRepositoryImpl(context) }
 
     // QR
-    single<QRRepository> { QRRepositoryImpl(androidContext()) }
+    single<QRRepository> { QRRepositoryImpl(context) }
 
     // Layout
-    single<LayoutRepository> { LayoutRepositoryImpl(androidContext(), get()) }
+    single<LayoutRepository> { LayoutRepositoryImpl(context, get()) }
 
     // Preferences
-    single<PreferencesRepository> { PreferencesRepositoryImpl(androidContext()) }
+    single<PreferencesRepository> { PreferencesRepositoryImpl(context) }
 
     // ViewModels - correct number of arguments per constructor
     factory { ConnectViewModel(get(), get(), get(), get()) }
@@ -71,8 +70,8 @@ val appModule = module {
 }
 
 fun startKoin(context: Context) {
-    WebRTCFactory.initialize(context)
+    WebRTCFactory.initialize()
     startKoin {
-        modules(appModule)
+        modules(appModule(context))
     }
 }

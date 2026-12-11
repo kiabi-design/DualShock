@@ -24,10 +24,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.webrtc.*
-import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Android implementation of PS4 WebRTC client using Stream WebRTC.
@@ -158,9 +156,9 @@ class PS4Client(
         }
     }
 
-    override suspend fun leavePad(padIndex: Int) {
+    override suspend fun leavePad(padIndex: Int): Result<Unit> {
         if (wantedPad == padIndex) wantedPad = null
-        request("leave", listOf(padIndex)).onSuccess { handleStatus(it) }
+        return request("leave", listOf(padIndex)).map { handleStatus(it) }
     }
 
     override fun setInput(state: PadState) {
@@ -181,10 +179,8 @@ class PS4Client(
         setState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
 
         val config = PeerConnection.RTCConfiguration().apply {
-            // Stream WebRTC uses SdpSemantics directly on RTCConfiguration
             iceServers = emptyList()  // ICE-lite: PS4 provides host candidate
         }
-        // For Stream WebRTC, SdpSemantics is set differently or defaults to unified plan
         val constraints = MediaConstraints()
         pc = factory.createPeerConnection(config, constraints, this)
         if (pc == null) {
@@ -194,8 +190,6 @@ class PS4Client(
 
         // Stream WebRTC DataChannel.Init uses different property names
         val controlConfig = DataChannel.Init().apply {
-            // In Stream WebRTC: negotiated, ordered, maxRetransmits
-            // isNegotiated -> negotiated, isOrdered -> ordered
             negotiated = true
             id = 0
             ordered = true
