@@ -812,51 +812,61 @@ private final class RowView: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 
     private func setup() {
-        backgroundColor = .clear
+        // Use barely-visible background for hit testing (clear doesn't receive touches)
+        backgroundColor = UIColor(white: 0, alpha: 0.01)
 
         // Icon
         iconView.contentMode = .center
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.widthAnchor.constraint(equalToConstant: 24).isActive = true
         iconView.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        iconView.isUserInteractionEnabled = false
 
         // Title
         titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
         titleLabel.textColor = Theme.textPrimary
+        titleLabel.isUserInteractionEnabled = false
 
         // Subtitle
         subtitleLabel.font = .systemFont(ofSize: 12.5)
         subtitleLabel.textColor = Theme.textTertiary
+        subtitleLabel.isUserInteractionEnabled = false
 
         // Left stack
         let textStack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         textStack.axis = .vertical
         textStack.spacing = 2
+        textStack.isUserInteractionEnabled = false
 
         let leftStack = UIStackView(arrangedSubviews: [iconView, textStack])
         leftStack.axis = .horizontal
         leftStack.alignment = .center
         leftStack.spacing = 12
         leftStack.translatesAutoresizingMaskIntoConstraints = false
+        leftStack.isUserInteractionEnabled = false
 
         // Chevron
         chevronImageView.image = UIImage(systemName: "chevron.right")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
         chevronImageView.tintColor = Theme.textTertiary
         chevronImageView.isHidden = true
+        chevronImageView.isUserInteractionEnabled = false
 
         // Status dot
         statusDot.layer.cornerRadius = 4
         statusDot.isHidden = true
         statusDot.widthAnchor.constraint(equalToConstant: 8).isActive = true
         statusDot.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        statusDot.isUserInteractionEnabled = false
 
         // Badge
         badgeView.layer.cornerRadius = 10
         badgeView.layer.borderWidth = 1 / UIScreen.main.scale
         badgeView.isHidden = true
         badgeView.translatesAutoresizingMaskIntoConstraints = false
+        badgeView.isUserInteractionEnabled = false
         badgeLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         badgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        badgeLabel.isUserInteractionEnabled = false
         badgeView.addSubview(badgeLabel)
         NSLayoutConstraint.activate([
             badgeLabel.leadingAnchor.constraint(equalTo: badgeView.leadingAnchor, constant: 8),
@@ -923,12 +933,12 @@ private final class RowView: UIControl {
 
     override var isHighlighted: Bool {
         didSet {
-            backgroundColor = isHighlighted ? Theme.surfaceHighlight : .clear
+            backgroundColor = isHighlighted ? Theme.surfaceHighlight : UIColor(white: 0, alpha: 0.01)
         }
     }
 
     @objc private func touchDown() { backgroundColor = Theme.surfaceHighlight }
-    @objc private func touchUp() { backgroundColor = .clear }
+    @objc private func touchUp() { backgroundColor = UIColor(white: 0, alpha: 0.01) }
 
     @objc private func switchChanged() {
         UserDefaults.standard.set(switchControl.isOn, forKey: switchKey)
@@ -1223,14 +1233,15 @@ private final class CustomSelect: UIControl {
 // MARK: - Theme Extension
 
 private extension Theme {
-    static var surface: UIColor { UIColor(white: 0.08, alpha: 1) }
-    static var surfaceElevated: UIColor { UIColor(white: 0.12, alpha: 1) }
-    static var surfaceHighlight: UIColor { UIColor(white: 0.18, alpha: 1) }
-    static var border: CGColor { UIColor(white: 1, alpha: 0.08).cgColor }
+    // Use app's blue theme colors instead of grayscale
+    static var surface: UIColor { UIColor(red: 10/255, green: 20/255, blue: 50/255, alpha: 1) }
+    static var surfaceElevated: UIColor { UIColor(red: 15/255, green: 30/255, blue: 65/255, alpha: 1) }
+    static var surfaceHighlight: UIColor { UIColor(red: 25/255, green: 45/255, blue: 85/255, alpha: 1) }
+    static var border: CGColor { UIColor(white: 1, alpha: 0.12).cgColor }
     static var textPrimary: UIColor { .white }
     static var textSecondary: UIColor { UIColor(white: 1, alpha: 0.7) }
     static var textTertiary: UIColor { UIColor(white: 1, alpha: 0.45) }
-    static var switchOff: UIColor { UIColor(white: 0.25, alpha: 1) }
+    static var switchOff: UIColor { UIColor(red: 30/255, green: 50/255, blue: 80/255, alpha: 1) }
     static var destructive: UIColor { UIColor(red: 1, green: 0.4, blue: 0.4, alpha: 1) }
 }
 
