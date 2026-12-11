@@ -10,9 +10,6 @@ final class SettingsViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
     private let topBar = UIView()
-    private let searchBarField = UISearchBar()
-    private var searchBarTopConstraint: NSLayoutConstraint!
-    private var isSearchExpanded = false
     private var toastLabel: UILabel?
 
     // Section cards (for search filtering)
@@ -93,10 +90,6 @@ final class SettingsViewController: UIViewController {
         buildTopBar()
         contentStack.addArrangedSubview(topBar)
 
-        // Search bar (hidden initially)
-        buildSearchBar()
-        contentStack.addArrangedSubview(searchBarField)
-
         // Connection banner
         let connBanner = buildConnectionBanner()
         contentStack.addArrangedSubview(connBanner)
@@ -135,10 +128,9 @@ final class SettingsViewController: UIViewController {
         titleLabel.font = .systemFont(ofSize: 17, weight: .bold)
         titleLabel.textColor = Theme.textPrimary
 
-        let searchBtn = makeIconButton(systemName: "magnifyingglass", action: #selector(toggleSearch))
         let infoBtn = makeIconButton(systemName: "info.circle", action: #selector(showInfo))
 
-        let rightStack = UIStackView(arrangedSubviews: [searchBtn, infoBtn])
+        let rightStack = UIStackView(arrangedSubviews: [infoBtn])
         rightStack.axis = .horizontal
         rightStack.spacing = 8
         rightStack.alignment = .center
@@ -171,40 +163,6 @@ final class SettingsViewController: UIViewController {
         btn.heightAnchor.constraint(equalToConstant: 32).isActive = true
         btn.addTarget(self, action: action, for: .touchUpInside)
         return btn
-    }
-
-    private func buildSearchBar() {
-        searchBarField.placeholder = tr("Поиск по настройкам…", "Search settings…")
-        searchBarField.searchBarStyle = .minimal
-        searchBarField.backgroundColor = .clear
-        searchBarField.backgroundImage = UIImage()
-        searchBarField.delegate = self
-        searchBarField.translatesAutoresizingMaskIntoConstraints = false
-        searchBarField.isHidden = true
-        searchBarField.alpha = 0
-
-        // Style text field
-        if let textField = searchBarField.value(forKey: "searchField") as? UITextField {
-            textField.backgroundColor = Theme.surface
-            textField.layer.cornerRadius = 12
-            textField.layer.borderWidth = 1 / UIScreen.main.scale
-            textField.layer.borderColor = Theme.border
-            textField.textColor = Theme.textPrimary
-            textField.font = .systemFont(ofSize: 14)
-            textField.leftView?.tintColor = Theme.textTertiary
-            textField.attributedPlaceholder = NSAttributedString(
-                string: tr("Поиск по настройкам…", "Search settings…"),
-                attributes: [.foregroundColor: Theme.textTertiary]
-            )
-        }
-
-        searchBarTopConstraint = searchBarField.topAnchor.constraint(equalTo: topBar.bottomAnchor)
-        NSLayoutConstraint.activate([
-            searchBarTopConstraint,
-            searchBarField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            searchBarField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            searchBarField.heightAnchor.constraint(equalToConstant: 44),
-        ])
     }
 
     private func buildConnectionBanner() -> UIView {
@@ -499,18 +457,6 @@ final class SettingsViewController: UIViewController {
 
     @objc private func backTapped() { app.showConnect(autoConnect: false) }
 
-    @objc private func toggleSearch() {
-        isSearchExpanded.toggle()
-        searchBarField.isHidden = false
-        UIView.animate(withDuration: 0.25, delay: 0, options: .curveEaseOut) {
-            self.searchBarField.alpha = self.isSearchExpanded ? 1 : 0
-            self.searchBarField.layoutIfNeeded()
-        } completion: { _ in
-            if !self.isSearchExpanded { self.searchBarField.isHidden = true }
-            else { self.searchBarField.becomeFirstResponder() }
-        }
-    }
-
     @objc private func showInfo() { showToast("Control4Free 2.0.0 · build 42") }
 
     @objc private func changeControllerTapped() {
@@ -754,42 +700,6 @@ final class SettingsViewController: UIViewController {
         UIView.animate(withDuration: 0.2, animations: { label.alpha = 1 }) { _ in
             UIView.animate(withDuration: 0.2, delay: 1.8, options: [], animations: { label.alpha = 0 }) { _ in }
         }
-    }
-}
-
-// MARK: - UISearchBarDelegate
-
-extension SettingsViewController: UISearchBarDelegate {
-    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
-        for stack in contentStack.arrangedSubviews {
-            guard let sectionStack = stack as? UIStackView,
-                  let titleLabel = objc_getAssociatedObject(sectionStack, "titleLabel") as? UILabel,
-                  let card = sectionStack.arrangedSubviews.last as? UIView else { continue }
-
-            var visibleCount = 0
-            for subview in card.subviews {
-                if let rowStack = subview as? UIStackView {
-                    for row in rowStack.arrangedSubviews {
-                        if let rowView = row as? RowView {
-                            let match = query.isEmpty || rowView.searchableText.lowercased().contains(query)
-                            rowView.isHidden = !match
-                            if match { visibleCount += 1 }
-                        }
-                    }
-                }
-            }
-            sectionStack.isHidden = visibleCount == 0 && !query.isEmpty
-            titleLabel.isHidden = visibleCount == 0 && !query.isEmpty
-        }
-    }
-
-    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
-    func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
-        searchBar.text = ""
-        searchBar.resignFirstResponder()
-        searchBar(searchBar, textDidChange: "")
     }
 }
 
