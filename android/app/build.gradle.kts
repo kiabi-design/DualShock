@@ -105,14 +105,13 @@ dependencies {
     // koin-androidx-viewmodel not available as separate artifact in 3.5.6
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
-    // WebRTC - Google official AAR (use known working version)
-    // WebRTC - Google official AAR (use known working MNN version)
-implementation("org.webrtc:google-webrtc:106.5249216.00")
+    // WebRTC - Stream fork (on Maven Central, same org.webrtc.* packages)
+implementation("io.getstream:stream-webrtc-android:1.1.1")
 
     // Network - Ktor
     val ktor_version = "3.0.0"
     implementation("io.ktor:ktor-client-android:$ktor_version")
-    implementation("io.ktor:ktor-client-json:$ktor_version")
+    implementation("io.ktor:ktor-client-core:$ktor_version")
     implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor_version")
     implementation("io.ktor:ktor-client-logging:$ktor_version")
 
