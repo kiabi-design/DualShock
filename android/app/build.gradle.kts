@@ -102,11 +102,11 @@ dependencies {
     val koin_version = "3.5.6"
     implementation("io.insert-koin:koin-android:$koin_version")
     implementation("io.insert-koin:koin-androidx-compose:$koin_version")
-    implementation("io.insert-koin:koin-androidx-viewmodel:$koin_version")
+    // koin-androidx-viewmodel not available as separate artifact in 3.5.6
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
-    // WebRTC - Google official AAR
-    implementation("org.webrtc:google-webrtc:1.0.13000")
+    // WebRTC - Google official AAR (use known working version)
+    implementation("org.webrtc:google-webrtc:1.0.32006")
 
     // Network - Ktor
     val ktor_version = "3.0.0"
@@ -135,7 +135,7 @@ dependencies {
 
     // ZXing for QR generation
     implementation("com.google.zxing:core:3.5.2")
-    implementation("com.google.zxing:android-core:3.5.2")
+    // android-core artifact doesn't exist, core includes Android support
 
     // Sensors & Input
     implementation("androidx.core:core-splashscreen:1.0.1")
