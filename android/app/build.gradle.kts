@@ -30,6 +30,9 @@ android {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
 
+    // Compose BOM compatible with Kotlin 2.0.0
+    // Kotlin 2.0.0 requires Compose BOM 2024.08.00+
+
     packagingOptions {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE,NOTICE}/*"
         jniLibs.pickFirsts += "**/libwebrtc.so"
@@ -78,8 +81,8 @@ dependencies {
     // Material Components (XML-темы Theme.Material3.*, Widget.Material3.*, ShapeAppearance.Material3.*)
     implementation("com.google.android.material:material:1.12.0")
 
-    // Compose BOM
-    val compose_bom = platform("androidx.compose:compose-bom:2024.06.00")
+    // Compose BOM - use version compatible with Kotlin 2.0.0
+    val compose_bom = platform("androidx.compose:compose-bom:2024.08.00")
     implementation(compose_bom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
