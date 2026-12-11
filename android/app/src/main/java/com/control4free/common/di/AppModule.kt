@@ -23,7 +23,7 @@ import com.control4free.presentation.keymapping.KeyMappingViewModel
 import com.control4free.presentation.padselect.PadSelectViewModel
 import com.control4free.presentation.settings.SettingsViewModel
 import kotlinx.serialization.json.Json
-import org.koin.android.viewmodel.viewModel
+import org.koin.androidx.viewmodel.viewModel
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
