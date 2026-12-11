@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.0"
     id("kotlin-android")
     id("kotlin-kapt")
 }
@@ -96,7 +96,6 @@ dependencies {
     val serialization_version = "1.6.3"
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$serialization_version")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:$serialization_version")
-    ksp("org.jetbrains.kotlinx:kotlinx-serialization-compiler:$serialization_version")
 
     // DI - Koin
     val koin_version = "3.5.6"
