@@ -1746,13 +1746,18 @@ private final class MouseTestViewController: UIViewController {
         }
         var lines = ["\(mouse.vendorName ?? "Unknown")", ""]
         let mode = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
-        lines += [
-            tr("Режим", "Mode") + ": \(mode == .shooter ? "Shooter" : "Racing")",
-            "",
-            tr("Правый стик", "Right stick") + " (RX,RY): \(inputManager.mouseInput.rx), \(inputManager.mouseInput.ry)",
-            "L2: \(inputManager.mouseInput.l2)  R2: \(inputManager.mouseInput.r2)",
-            tr("Кнопки", "Buttons") + ": \(String(inputManager.mouseInput.buttons, radix: 16))",
-        ]
+        let input = inputManager.mouseInput
+        let modeName: String = mode == .shooter ? "Shooter" : "Racing"
+        let buttonsHex: String = String(input.buttons, radix: 16)
+        let modeLine: String = tr("Режим", "Mode") + ": " + modeName
+        let stickLine: String = tr("Правый стик", "Right stick") + " (RX,RY): \(input.rx), \(input.ry)"
+        let triggersLine: String = "L2: \(input.l2)  R2: \(input.r2)"
+        let buttonsLine: String = tr("Кнопки", "Buttons") + ": " + buttonsHex
+        lines.append(modeLine)
+        lines.append("")
+        lines.append(stickLine)
+        lines.append(triggersLine)
+        lines.append(buttonsLine)
         if let mi = mouse.mouseInput {
             lines += [
                 "",
