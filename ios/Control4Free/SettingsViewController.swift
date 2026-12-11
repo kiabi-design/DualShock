@@ -295,11 +295,14 @@ final class SettingsViewController: UIViewController {
         let controlCard = makeCard()
         let controlSection = SectionCard(card: controlCard, title: tr("Управление и Гиро-руль", "Control & Gyro"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
-            makeSwitchRow(icon: "rotate.3d", title: tr("Гиро-руль", "Gyro Steering"), subtitle: tr("Заменяет левый стик X наклоном телефона", "Replaces left stick X with phone tilt"), key: "gyroSteeringEnabled", defaultOn: false, onChange: { [weak self] isOn in
+            makeSwitchRow(icon: "rotate.3d", title: tr("Гиро-стик", "Gyro Stick"), subtitle: tr("Наклон телефона заменяет левый стик", "Phone tilt replaces the left stick"), key: "gyroSteeringEnabled", defaultOn: false, onChange: { [weak self] isOn in
                 // The InputManager keeps its own copy of this flag and starts/stops the motion sensor,
                 // so it has to be told - writing UserDefaults alone is not enough.
                 self?.inputManager.setGyroSteeringEnabled(isOn)
                 self?.refreshGyroRows()
+            }),
+            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Гиро по вертикали (Y)", "Gyro Vertical (Y)"), subtitle: tr("Наклон вперёд/назад двигает левый стик вверх/вниз", "Tilt forward/back moves the left stick up/down"), key: "gyroSteeringVertical", defaultOn: true, onChange: { [weak self] isOn in
+                self?.inputManager.setGyroSteeringVertical(isOn)
             }),
             makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, defaultValue: 1.0, format: { String(format: "%.1fx", Double($0)) }, tag: 10),
             makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, defaultValue: 0.05, format: { String(format: "%.0f°", Double($0) * 180 / Double.pi) }, tag: 11),
