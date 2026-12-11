@@ -9,17 +9,22 @@ import com.control4free.domain.repository.PS4Repository
 import io.ktor.client.*
 import io.ktor.client.engine.android.*
 import io.ktor.client.plugins.*
-import io.ktor.client.plugins.timeout.*
+import io.ktor.client.plugins.timeout.HttpTimeout
 import io.ktor.client.request.*
+import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.http.contentType
+import io.ktor.http.header
 import io.ktor.serialization.kotlinx.json.*
+import io.ktor.util.setBody
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.asFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -49,13 +54,13 @@ class PS4Client(
     override val rtt = _rtt.asStateFlow()
 
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice: ReceiveChannel<String> = _notice
+    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.receiveAsFlow()
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost: ReceiveChannel<Unit> = _padLost
+    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.receiveAsFlow()
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble: ReceiveChannel<PS4Repository.RumbleEvent> = _rumble
+    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.receiveAsFlow()
 
     // Connection state
     private var host = ""
@@ -122,7 +127,9 @@ class PS4Client(
             }
         }
         try {
-            val response = client.get<String>(url)
+            val response = client.get<String> {
+                url(url)
+            }
             val version = extractVersion(response) ?: "OK"
             Result.success("PS4 доступна (v$version)")
         } catch (e: Exception) {
@@ -255,7 +262,8 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.get<String>(getUrl) {
+                client.get<String> {
+                    url(getUrl)
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
@@ -277,7 +285,8 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.post<String>(url) {
+                val response = client.post<String> {
+                    url(url)
                     contentType(ContentType.Application.Sdp)
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
@@ -525,22 +534,19 @@ class PS4Client(
 
     // MARK: - DataChannel.Observer (Stream WebRTC API)
 
-    // Stream WebRTC DataChannel.Observer.onStateChange has different signature
-    override fun onStateChange(channel: DataChannel) {
-        // State is accessed via channel.state property
-        if (channel == controlChannel || channel == inputChannel) {
-            if (channel.state == DataChannel.State.OPEN) {
-                if (controlChannel?.state == DataChannel.State.OPEN &&
-                    inputChannel?.state == DataChannel.State.OPEN) {
-                    peerReady()
-                }
-            } else if (channel.state == DataChannel.State.CLOSED) {
-                fail("Соединение закрыто")
-            }
+    // Stream WebRTC DataChannel.Observer.onStateChange has no parameters
+    override fun onStateChange() {
+        // Check state of both channels
+        if (controlChannel?.state == DataChannel.State.OPEN &&
+            inputChannel?.state == DataChannel.State.OPEN) {
+            peerReady()
+        } else if (controlChannel?.state == DataChannel.State.CLOSED ||
+                   inputChannel?.state == DataChannel.State.CLOSED) {
+            fail("Соединение закрыто")
         }
     }
 
-    override fun onMessage(channel: DataChannel, buffer: ByteBuffer) {
+    override fun onMessage(buffer: ByteBuffer) {
         // Stream WebRTC passes ByteBuffer directly
         val text = String(buffer.array())
         handle(text)

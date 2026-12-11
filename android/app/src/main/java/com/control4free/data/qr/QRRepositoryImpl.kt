@@ -52,7 +52,7 @@ class QRRepositoryImpl(private val context: Context) : QRRepository {
 
     override fun generateQRCode(url: String): Result<Bitmap> {
         return try {
-            val hints = java.util.EnumMap(EncodeHintType::class.java)
+            val hints = java.util.EnumMap<EncodeHintType, Any>(EncodeHintType::class.java)
             hints[EncodeHintType.ERROR_CORRECTION] = ErrorCorrectionLevel.M
             hints[EncodeHintType.MARGIN] = 1
 
