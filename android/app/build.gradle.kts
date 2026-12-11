@@ -74,6 +74,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:$activity_version")
     implementation("androidx.fragment:fragment-ktx:$fragment_version")
 
+    // Material Components (XML-темы Theme.Material3.*, Widget.Material3.*, ShapeAppearance.Material3.*)
+    implementation("com.google.android.material:material:1.12.0")
+
     // Compose BOM
     val compose_bom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(compose_bom)
