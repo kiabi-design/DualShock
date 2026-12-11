@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 sealed interface PadSelectUiState {
-    data class Loading : PadSelectUiState
+    object Loading : PadSelectUiState
     data class Ready(
         val pads: List<PadInfo>,
         val message: String? = null,
