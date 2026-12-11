@@ -23,14 +23,14 @@ import com.control4free.presentation.keymapping.KeyMappingViewModel
 import com.control4free.presentation.padselect.PadSelectViewModel
 import com.control4free.presentation.settings.SettingsViewModel
 import kotlinx.serialization.json.Json
-import org.koin.android.androidContext
+import org.koin.android.ContextExt.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
+import org.koin.core.parameter.get
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.single
 import org.koin.dsl.factory
-import org.koin.dsl.get
 import org.webrtc.PeerConnectionFactory
 
 val appModule = module {
@@ -62,12 +62,12 @@ val appModule = module {
     // Preferences
     single<PreferencesRepository> { PreferencesRepositoryImpl(androidContext()) }
 
-    // ViewModels
+    // ViewModels - correct number of arguments per constructor
     factory { ConnectViewModel(get(), get(), get(), get()) }
-    factory { PadSelectViewModel(get(), get()) }
+    factory { PadSelectViewModel(get()) }
     factory { ControllerViewModel(get(), get(), get(), get(), get()) }
     factory { SettingsViewModel(get(), get(), get(), get(), get(), get()) }
-    factory { KeyMappingViewModel(get(), get()) }
+    factory { KeyMappingViewModel(get()) }
 }
 
 fun startKoin(context: Context) {

@@ -127,19 +127,6 @@ fun ConnectScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Scan QR button
-                Button(
-                    onClick = {
-                        val intent = Intent(context, QRScannerActivity::class.java)
-                        (context as? android.app.Activity)?.startActivityForResult(intent, 1001)
-                    },
-                    modifier = Modifier.fillMaxWidth().width(420.dp).height(48.dp)
-                ) {
-                    Text("Сканировать QR-код на PS4 📷")
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 // Test button
                 OutlinedButton(
                     onClick = { viewModel.onTestClick(hostText.value) },
@@ -200,14 +187,5 @@ fun ConnectScreen(
                 }
             }
         }
-    }
-}
-
-// QR Scanner Activity placeholder - would be implemented separately
-class QRScannerActivity : android.app.Activity() {
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        super.onCreate(savedInstanceState)
-        // Would use CameraX + ML Kit here
-        finish()
     }
 }

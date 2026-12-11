@@ -56,10 +56,10 @@ data class RPCError(
  * Connection state of the WebRTC client.
  */
 sealed interface ClientState {
-    data class Idle : ClientState
-    data class Connecting : ClientState
-    data class Connected : ClientState
-    data class Reconnecting : ClientState
+    object Idle : ClientState
+    object Connecting : ClientState
+    object Connected : ClientState
+    object Reconnecting : ClientState
     data class Failed(val message: String) : ClientState
 }
 

@@ -57,8 +57,8 @@ class ControllerViewModel(
         val state: com.control4free.domain.model.ClientState,
         val pads: List<com.control4free.domain.model.PadInfo>,
         val rtt: Int,
-        val padLost: Boolean,
-        val rumble: com.control4free.domain.model.Rumble
+        val padLostTriggered: Boolean,
+        val rumble: PS4Repository.RumbleEvent
     )
 
     private data class Combined2(
@@ -76,9 +76,9 @@ class ControllerViewModel(
                     ps4Repository.state,
                     ps4Repository.pads,
                     ps4Repository.rtt,
-                    ps4Repository.padLost,
+                    ps4Repository.padLost.map { true }, // Convert Flow<Unit> to Flow<Boolean>
                     ps4Repository.rumble
-                ) { state, pads, rtt, padLost, rumble -> Combined1(state, pads, rtt, padLost, rumble) },
+                ) { state, pads, rtt, padLostTriggered, rumble -> Combined1(state, pads, rtt, padLostTriggered, rumble) },
                 inputRepository.connectedGamepad,
                 inputRepository.connectedKeyboard,
                 layoutRepository.layout,
@@ -88,10 +88,10 @@ class ControllerViewModel(
             }.collect { combined2 ->
                 val c1 = combined2.combined1
                 // Handle rumble
-                c1.rumble.let { hapticsRepository.rumble(it.large, it.small) }
+                hapticsRepository.rumble(c1.rumble.large, c1.rumble.small)
 
                 // Handle padLost
-                if (c1.padLost) {
+                if (c1.padLostTriggered) {
                     _uiState.value = ControllerUiState.PadLost
                     return@collect
                 }

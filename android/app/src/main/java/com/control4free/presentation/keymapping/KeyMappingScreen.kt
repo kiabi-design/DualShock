@@ -3,6 +3,8 @@ package com.control4free.presentation.keymapping
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -137,19 +139,53 @@ fun KeyPickerDialog(
                 Text("Выберите действие", style = MaterialTheme.typography.titleMedium)
                 Text(keyCode.ifBlank { "Нажмите клавишу…" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
 
-                // Kind picker
+                // Kind picker - simple list since we're already in a dialog
                 var selectedKind by remember { mutableStateOf(currentKind) }
-                DropdownMenu(
-                    expanded = true,
-                    onDismissRequest = {}
-                ) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     kinds.forEach { kind ->
-                        DropdownMenuItem(onClick = { selectedKind = kind }) {
-                            Text(kind.titleKey)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                                .background(
+                                    if (selectedKind == kind) MaterialTheme.colorScheme.primaryContainer
+                                    else Color.Transparent,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable { selectedKind = kind }
+                        ) {
+                            Text(kind.titleKey, style = MaterialTheme.typography.bodyMedium)
+                            if (selectedKind == kind) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
-                    DropdownMenuItem(onClick = { selectedKind = null }) {
-                        Text("— Не назначено —")
+                    // Unassigned option
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .background(
+                                if (selectedKind == null) MaterialTheme.colorScheme.primaryContainer
+                                else Color.Transparent,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable { selectedKind = null }
+                    ) {
+                        Text("— Не назначено —", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (selectedKind == null) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
 

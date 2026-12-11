@@ -100,16 +100,27 @@ class InputRepositoryImpl(
     // Key mapping
     private val _keyMapping = MutableStateFlow<Map<String, Kind>>(emptyMap())
     override val keyMapping = _keyMapping.asStateFlow()
-    private var keyMapping = mutableMapOf<String, Kind>()
+    private var _keyMappingMap = mutableMapOf<String, Kind>()
 
     // Mouse mode
     private val _mouseMode = MutableStateFlow(InputRepository.MouseMode.SHOOTER)
     override val mouseMode = _mouseMode.asStateFlow()
 
-    // Merged output
+    // Merged output - use nested combines (max 5 flows per combine)
+    private val mergedInputBase = combine(
+        _touchInput, _gamepadInput, _keyboardInput, _mouseInput, _gyroInput
+    ) { touch, gamepad, keyboard, mouse, gyro ->
+        Pair(touch, gamepad) to Pair(keyboard, Pair(mouse, gyro))
+    }
+
     override val mergedInput: Flow<PadState> = combine(
-        _touchInput, _gamepadInput, _keyboardInput, _mouseInput, _gyroInput, _gyroEnabled
-    ) { touch, gamepad, keyboard, mouse, gyro, gyroEnabled ->
+        mergedInputBase, _gyroEnabled
+    ) { combined, gyroEnabled ->
+        val touch = combined.first.first
+        val gamepad = combined.first.second
+        val keyboard = combined.second.first
+        val mouse = combined.second.second.first
+        val gyro = combined.second.second.second
         mergeInputs(touch, gamepad, keyboard, mouse, gyro, gyroEnabled)
     }.stateIn(
         scope = CoroutineScope(Dispatchers.Main),
@@ -138,15 +149,15 @@ class InputRepositoryImpl(
     }
 
     override suspend fun setKeyMapping(keyCode: String, kind: Kind?) {
-        if (kind != null) keyMapping[keyCode] = kind else keyMapping.remove(keyCode)
-        _keyMapping.value = keyMapping.toMap()
+        if (kind != null) _keyMappingMap[keyCode] = kind else _keyMappingMap.remove(keyCode)
+        _keyMapping.value = _keyMappingMap.toMap()
         saveKeyMapping()
     }
 
     override suspend fun resetKeyMapping() {
-        keyMapping.clear()
+        _keyMappingMap.clear()
         setupDefaultKeyMapping()
-        _keyMapping.value = keyMapping.toMap()
+        _keyMapping.value = _keyMappingMap.toMap()
         saveKeyMapping()
     }
 
@@ -188,7 +199,7 @@ class InputRepositoryImpl(
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
         val pressed = event.action == KeyEvent.ACTION_DOWN
         val keyCode = keyCodeToString(event.keyCode)
-        keyMapping[keyCode]?.let { kind ->
+        _keyMappingMap[keyCode]?.let { kind ->
             if (pressed) {
                 keyboardInput = keyboardInput.copy(
                     buttons = keyboardInput.buttons or kind.bit,
@@ -203,7 +214,7 @@ class InputRepositoryImpl(
                 )
             }
         }
-        return keyMapping.containsKey(keyCode)
+        return _keyMappingMap.containsKey(keyCode)
     }
 
     fun onMotionEvent(event: MotionEvent): Boolean {
@@ -251,7 +262,7 @@ class InputRepositoryImpl(
                 val device = InputDevice.getDevice(deviceId)
                 if (isGamepad(device)) {
                     _connectedGamepad.value = device?.name
-                    _connectedKeyboard.value = device?.sources?.contains(InputDevice.SOURCE_KEYBOARD) == true
+                    _connectedKeyboard.value = (device?.sources ?: 0) and InputDevice.SOURCE_KEYBOARD != 0
                 }
             }
             override fun onInputDeviceRemoved(deviceId: Int) {
@@ -279,8 +290,6 @@ class InputRepositoryImpl(
 
     private fun processGamepadMotion(event: MotionEvent) {
         val device = event.device
-        val axes = IntArray(event.axisCount)
-        event.getAxisValues(axes)
 
         var s = PadState()
         var changed = false
@@ -430,12 +439,12 @@ class InputRepositoryImpl(
         val prefs = context.getSharedPreferences("input", Context.MODE_PRIVATE)
         val jsonStr = prefs.getString("keymapping", "{}") ?: "{}"
         try {
-            keyMapping = json.decodeFromString(jsonStr) ?: mutableMapOf()
+            _keyMappingMap = json.decodeFromString(jsonStr) ?: mutableMapOf()
         } catch (e: Exception) {
-            keyMapping = mutableMapOf()
+            _keyMappingMap = mutableMapOf()
         }
-        if (keyMapping.isEmpty()) setupDefaultKeyMapping()
-        _keyMapping.value = keyMapping.toMap()
+        if (_keyMappingMap.isEmpty()) setupDefaultKeyMapping()
+        _keyMapping.value = _keyMappingMap.toMap()
 
         _mouseMode.value = InputRepository.MouseMode.valueOf(
             prefs.getString("mouseMode", "SHOOTER") ?: "SHOOTER"
@@ -444,7 +453,7 @@ class InputRepositoryImpl(
 
     private fun saveKeyMapping() {
         context.getSharedPreferences("input", Context.MODE_PRIVATE).edit()
-            .putString("keymapping", json.encodeToString(keyMapping))
+            .putString("keymapping", json.encodeToString(_keyMappingMap))
             .apply()
     }
 
@@ -473,7 +482,7 @@ class InputRepositoryImpl(
             // Touchpad
             "KEYCODE_F" to Kind.TOUCHPAD
         )
-        keyMapping.putAll(defaults)
+        _keyMappingMap.putAll(defaults)
     }
 
     private fun keyCodeToString(keyCode: Int): String {
@@ -510,7 +519,7 @@ class InputRepositoryImpl(
             KeyEvent.KEYCODE_F7 -> "KEYCODE_F7"; KeyEvent.KEYCODE_F8 -> "KEYCODE_F8"
             KeyEvent.KEYCODE_F9 -> "KEYCODE_F9"; KeyEvent.KEYCODE_F10 -> "KEYCODE_F10"
             KeyEvent.KEYCODE_F11 -> "KEYCODE_F11"; KeyEvent.KEYCODE_F12 -> "KEYCODE_F12"
-            KeyEvent.KEYCODE_BACKSPACE -> "KEYCODE_BACKSPACE"
+            KeyEvent.KEYCODE_DEL -> "KEYCODE_DEL"
             KeyEvent.KEYCODE_MINUS -> "KEYCODE_MINUS"; KeyEvent.KEYCODE_EQUALS -> "KEYCODE_EQUALS"
             KeyEvent.KEYCODE_LEFT_BRACKET -> "KEYCODE_LEFT_BRACKET"
             KeyEvent.KEYCODE_RIGHT_BRACKET -> "KEYCODE_RIGHT_BRACKET"

@@ -15,6 +15,7 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
 
 /**
  * QR Repository implementation using ML Kit for scanning and ZXing for generation.
@@ -36,11 +37,11 @@ class QRRepositoryImpl(private val context: Context) : QRRepository {
      */
     suspend fun scanBitmap(bitmap: Bitmap): Result<String> = withContext(Dispatchers.IO) {
         val image = InputImage.fromBitmap(bitmap, 0)
-        try {
+        return@withContext try {
             val result = scanner.process(image).await()
             for (barcode in result) {
                 if (barcode.valueType == Barcode.TYPE_URL || barcode.rawValue != null) {
-                    return Result.success(barcode.rawValue ?: barcode.displayValue ?: "")
+                    Result.success(barcode.rawValue ?: barcode.displayValue ?: "")
                 }
             }
             Result.failure(Exception("No QR code found"))

@@ -6,6 +6,7 @@ import org.webrtc.*
 /**
  * Singleton WebRTC PeerConnectionFactory.
  * Must be initialized on a thread with a Looper (main thread).
+ * Uses minimal configuration for data channels only (no video).
  */
 object WebRTCFactory {
     @Volatile private var instance: PeerConnectionFactory? = null
@@ -14,8 +15,7 @@ object WebRTCFactory {
     fun initialize(context: Context): PeerConnectionFactory {
         return instance ?: synchronized(lock) {
             instance ?: PeerConnectionFactory.builder(context)
-                .setVideoEncoderFactory(DefaultVideoEncoderFactory(context, true, false))
-                .setVideoDecoderFactory(DefaultVideoDecoderFactory(context))
+                // We only use data channels, no video - so no encoder/decoder factories needed
                 .createPeerConnectionFactory()
                     .also { instance = it }
         }

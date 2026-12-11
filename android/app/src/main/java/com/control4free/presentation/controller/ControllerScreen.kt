@@ -323,7 +323,7 @@ private fun buildAndEmitPadState(
     var sticks = mutableMapOf<Kind, Pair<Float, Float>>()
     var padTouches = mutableListOf<Pair<Int, Pair<Float, Float>>>()
 
-    for ((_, track) in touchStates) {
+    for ((id, track) in touchStates) {
         val kind = track.kind
         val b = bounds[kind] ?: continue
 
@@ -341,7 +341,7 @@ private fun buildAndEmitPadState(
             Kind.TOUCHPAD -> {
                 val nx = ((track.currentPos.x - b.left) / maxOf(b.width, 1f)).coerceIn(0f, 1f)
                 val ny = ((track.currentPos.y - b.top) / maxOf(b.height, 1f)).coerceIn(0f, 1f)
-                padTouches.add(track.fingerId to (nx to ny))
+                padTouches.add(id to (nx to ny))
             }
             else -> {
                 pressed.add(kind)

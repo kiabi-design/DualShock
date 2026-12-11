@@ -50,13 +50,6 @@
             </intent-filter>
         </activity>
 
-        <!-- QR Scanner Activity (portrait) -->
-        <activity
-            android:name=".feature.connect.QRScannerActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.Control4Free.Fullscreen" />
-
     </application>
 
 </manifest>
