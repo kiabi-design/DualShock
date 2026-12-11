@@ -1,6 +1,8 @@
 package com.control4free.domain.repository
 
 import com.control4free.domain.model.ClientState
+import com.control4free.domain.model.ElementLayout
+import com.control4free.domain.model.Kind
 import com.control4free.domain.model.PadInfo
 import com.control4free.domain.model.PadState
 import com.control4free.domain.model.RPCError
