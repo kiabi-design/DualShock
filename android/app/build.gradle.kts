@@ -7,6 +7,13 @@ plugins {
     id("kotlin-kapt")
 }
 
+// Add Google Maven repository for WebRTC
+repositories {
+    maven { url = uri("https://dl.google.com/dl/android/maven2/") }
+    mavenCentral()
+    google()
+}
+
 android {
     namespace = "com.control4free"
     compileSdk = 34
@@ -106,7 +113,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
     // WebRTC - Google official AAR (use known working version)
-    implementation("org.webrtc:google-webrtc:106.5249216.00")
+    implementation("org.webrtc:google-webrtc:1.0.32006")
 
     // Network - Ktor
     val ktor_version = "3.0.0"
