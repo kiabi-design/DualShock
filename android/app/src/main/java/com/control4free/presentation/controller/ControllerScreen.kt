@@ -3,11 +3,13 @@ package com.control4free.presentation.controller
 import android.os.Bundle
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.align
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.androidx.compose.viewModel
 import com.control4free.domain.model.ElementLayout
 import com.control4free.domain.model.Kind
 import com.control4free.domain.model.PadState
@@ -378,26 +380,44 @@ private fun buildAndEmitPadState(
     padTouches.sortBy { it.first }
     val usedTouches = padTouches.take(2)
 
-    // Build PadState
-    val s = PadState().apply {
-        for (k in pressed) buttons = buttons or k.bit
-        if (pressed.contains(Kind.L2)) l2 = 255
-        if (pressed.contains(Kind.R2)) r2 = 255
+    // Build PadState - use local variables since PadState is a data class with val properties
+    var buttons = 0
+    var l2 = 0
+    var r2 = 0
+    var lx = 128
+    var ly = 128
+    var rx = 128
+    var ry = 128
 
-        if (sticks.containsKey(Kind.LEFT_STICK)) {
-            val (dx, dy) = sticks[Kind.LEFT_STICK]!!
-            lx = clamp255((128 + dx * 127).toInt())
-            ly = clamp255((128 + dy * 127).toInt())
-        }
-        if (sticks.containsKey(Kind.RIGHT_STICK)) {
-            val (dx, dy) = sticks[Kind.RIGHT_STICK]!!
-            rx = clamp255((128 + dx * 127).toInt())
-            ry = clamp255((128 + dy * 127).toInt())
-        }
-        touches = usedTouches.map { (id, pos) ->
-            PadState.Touch(id = id, x = (pos.first * 1919).toInt(), y = (pos.second * 941).toInt())
-        }
+    for (k in pressed) buttons = buttons or k.bit
+    if (pressed.contains(Kind.L2)) l2 = 255
+    if (pressed.contains(Kind.R2)) r2 = 255
+
+    if (sticks.containsKey(Kind.LEFT_STICK)) {
+        val (dx, dy) = sticks[Kind.LEFT_STICK]!!
+        lx = clamp255((128 + dx * 127).toInt())
+        ly = clamp255((128 + dy * 127).toInt())
     }
+    if (sticks.containsKey(Kind.RIGHT_STICK)) {
+        val (dx, dy) = sticks[Kind.RIGHT_STICK]!!
+        rx = clamp255((128 + dx * 127).toInt())
+        ry = clamp255((128 + dy * 127).toInt())
+    }
+
+    val touches = usedTouches.map { (id, pos) ->
+        PadState.Touch(id = id, x = (pos.first * 1919).toInt(), y = (pos.second * 941).toInt())
+    }
+
+    val s = PadState(
+        buttons = buttons,
+        lx = lx,
+        ly = ly,
+        rx = rx,
+        ry = ry,
+        l2 = l2,
+        r2 = r2,
+        touches = touches
+    )
 
     // Emit to viewModel
     viewModel.onTouchInput(s)

@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
-import androidx.compose.material3.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,7 +19,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.androidx.compose.viewModel
+import com.control4free.domain.model.Kind
 
 @Composable
 fun KeyMappingScreen(
@@ -103,7 +103,7 @@ fun KeyMappingScreen(
 
 @Composable
 fun MappingRow(
-    item: KeyMappingUiState.MappingItem,
+    item: MappingItem,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {

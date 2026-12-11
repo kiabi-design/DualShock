@@ -33,8 +33,8 @@ class KeyMappingViewModel(
     private fun loadMappings() {
         viewModelScope.launch {
             inputRepository.keyMapping.collect { mapping ->
-                val items = mapping.toList().sortedBy { it.key }.map { (keyCode, kind) ->
-                    MappingItem(keyCode, kind, formatKeyCode(keyCode))
+                val items = mapping.entries.toList().sortedBy { it.key }.map { entry ->
+                    MappingItem(entry.key, entry.value, formatKeyCode(entry.key))
                 }
                 _uiState.value = KeyMappingUiState.Ready(items)
             }

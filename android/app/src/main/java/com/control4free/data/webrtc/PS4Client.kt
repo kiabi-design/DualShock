@@ -12,13 +12,8 @@ import io.ktor.client.plugins.*
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.post
-import io.ktor.client.request.url
-import io.ktor.client.request.header
-import io.ktor.client.request.contentType
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.*
+import io.ktor.client.request.*
 import io.ktor.http.ContentType
-import io.ktor.http.HttpTimeout
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -120,7 +115,7 @@ class PS4Client(
     }
 
     override suspend fun testConnection(host: String): Result<String> = coroutineScope {
-        val url = "http://$host/"
+        val urlString = "http://$host/"
         val client = HttpClient(Android) {
             install(HttpTimeout) {
                 requestTimeoutMillis = 5000
@@ -129,7 +124,7 @@ class PS4Client(
         }
         try {
             val response = client.get<String> {
-                url(url)
+                url = urlString
             }
             val version = extractVersion(response) ?: "OK"
             Result.success("PS4 доступна (v$version)")
@@ -264,7 +259,7 @@ class PS4Client(
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 client.get<String> {
-                    url(getUrl)
+                    url = getUrl
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
@@ -287,12 +282,12 @@ class PS4Client(
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val response = client.post<String> {
-                    url(postUrl)
-                    contentType(ContentType.parse("application/sdp"))
+                    url = postUrl
+                    contentType = ContentType.parse("application/sdp")
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    setBody(offer)
+                    body = offer
                 }
                 if (serial != id) return@launch
 
@@ -537,12 +532,12 @@ class PS4Client(
 
     // Stream WebRTC DataChannel.Observer.onStateChange has no parameters
     override fun onStateChange() {
-        // Check state of both channels
-        if (controlChannel?.state() == DataChannel.State.OPEN &&
-            inputChannel?.state() == DataChannel.State.OPEN) {
+        // Check state of both channels (state is a property in Stream WebRTC)
+        if (controlChannel?.state == DataChannel.State.OPEN &&
+            inputChannel?.state == DataChannel.State.OPEN) {
             peerReady()
-        } else if (controlChannel?.state() == DataChannel.State.CLOSED ||
-                   inputChannel?.state() == DataChannel.State.CLOSED) {
+        } else if (controlChannel?.state == DataChannel.State.CLOSED ||
+                   inputChannel?.state == DataChannel.State.CLOSED) {
             fail("Соединение закрыто")
         }
     }
