@@ -18,7 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,21 +47,15 @@ class PS4Client(
     private val _rtt = MutableStateFlow<Int>(0)
     override val rtt = _rtt.asStateFlow()
 
-    // Use callbackFlow instead of Channel.receiveAsFlow() for compatibility
+    // Use channelFlow to convert Channel to Flow
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice: kotlinx.coroutines.flow.Flow<String> = callbackFlow {
-        _notice.consumeEach { trySend(it) }
-    }
+    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.consumeAsFlow()
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = callbackFlow {
-        _padLost.consumeEach { trySend(it) }
-    }
+    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.consumeAsFlow()
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = callbackFlow {
-        _rumble.consumeEach { trySend(it) }
-    }
+    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.consumeAsFlow()
 
     // Connection state
     private var host = ""
@@ -261,8 +255,7 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.get<String> {
-                    url(getUrl)
+                client.get<String>(getUrl) {
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
@@ -284,8 +277,7 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.post<String> {
-                    url(postUrl)
+                val response = client.post<String>(postUrl) {
                     contentType(ContentType.parse("application/sdp"))
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
@@ -383,9 +375,9 @@ class PS4Client(
 
     private fun send(text: String, channel: DataChannel?) {
         if (channel?.state == DataChannel.State.OPEN) {
-            // Stream WebRTC (Google WebRTC) sendData expects DataChannel.Buffer
+            // Stream WebRTC DataChannel uses send(Buffer)
             val buffer = DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray()), false)
-            channel.sendData(buffer)
+            channel.send(buffer)
         }
     }
 
