@@ -11,6 +11,8 @@ import io.ktor.client.engine.android.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
+import io.ktor.client.request.HttpMethod
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
@@ -209,8 +211,9 @@ class PS4Client(
         closePeer()
         setState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
 
-        // Stream WebRTC: RTCConfiguration constructor requires iceServers parameter
-        val config = PeerConnection.RTCConfiguration(emptyList())
+        // Stream WebRTC: RTCConfiguration - use default constructor then set iceServers
+        val config = PeerConnection.RTCConfiguration()
+        config.iceServers = emptyList()  // ICE-lite: PS4 provides host candidate
         val constraints = MediaConstraints()
         pc = factory.createPeerConnection(config, constraints, this)
         if (pc == null) {
@@ -218,11 +221,15 @@ class PS4Client(
             return
         }
 
-        // Stream WebRTC DataChannel.Init - use constructor with parameters
-        val controlConfig = DataChannel.Init(true, 0).apply {
+        // Stream WebRTC DataChannel.Init - no-arg constructor, set properties
+        val controlConfig = DataChannel.Init().apply {
+            negotiated = true
+            id = 0
             ordered = true
         }
-        val inputConfig = DataChannel.Init(false, 1).apply {
+        val inputConfig = DataChannel.Init().apply {
+            negotiated = true
+            id = 1
             ordered = false
             maxRetransmits = 0
         }
@@ -281,7 +288,7 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.get<String> { builder: HttpRequestBuilder ->
+                client.request(HttpMethod.Get) { builder: HttpRequestBuilder ->
                     builder.url(getUrl)
                     builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     builder.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -304,7 +311,7 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.post<String> { builder: HttpRequestBuilder ->
+                val response = client.request(HttpMethod.Post) { builder: HttpRequestBuilder ->
                     builder.url(postUrl)
                     builder.contentType(ContentType.parse("application/sdp"))
                     builder.header("Origin", "http://$host")
@@ -312,6 +319,7 @@ class PS4Client(
                     builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     builder.body = offer
                 }
+                val responseBody = response.bodyAsText()
                 if (serial != id) return@launch
 
                 pc?.setRemoteDescription(object : SdpObserver {
@@ -321,7 +329,7 @@ class PS4Client(
                     }
                     override fun onCreateSuccess(s: SessionDescription) {}
                     override fun onCreateFailure(error: String) {}
-                }, SessionDescription(SessionDescription.Type.ANSWER, response))
+                }, SessionDescription(SessionDescription.Type.ANSWER, responseBody))
             } catch (e: Exception) {
                 if (serial == id) fail(e.message ?: "POST failed")
             } finally {
