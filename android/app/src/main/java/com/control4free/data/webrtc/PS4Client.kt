@@ -11,7 +11,6 @@ import io.ktor.client.engine.android.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
-import io.ktor.client.request.HttpMethod
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.serialization.kotlinx.json.*
@@ -21,9 +20,7 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
-import io.ktor.client.request.HttpRequestBuilder
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -211,9 +208,8 @@ class PS4Client(
         closePeer()
         setState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
 
-        // Stream WebRTC: RTCConfiguration - use default constructor then set iceServers
-        val config = PeerConnection.RTCConfiguration()
-        config.iceServers = emptyList()  // ICE-lite: PS4 provides host candidate
+        // Stream WebRTC: RTCConfiguration requires iceServers in constructor
+        val config = PeerConnection.RTCConfiguration(emptyList())
         val constraints = MediaConstraints()
         pc = factory.createPeerConnection(config, constraints, this)
         if (pc == null) {
@@ -221,17 +217,13 @@ class PS4Client(
             return
         }
 
-        // Stream WebRTC DataChannel.Init - no-arg constructor, set properties
-        val controlConfig = DataChannel.Init().apply {
-            negotiated = true
-            id = 0
-            ordered = true
+        // Stream WebRTC DataChannel.Init - use constructor with negotiated and id
+        val controlConfig = DataChannel.Init(true, 0).also {
+            it.ordered = true
         }
-        val inputConfig = DataChannel.Init().apply {
-            negotiated = true
-            id = 1
-            ordered = false
-            maxRetransmits = 0
+        val inputConfig = DataChannel.Init(true, 1).also {
+            it.ordered = false
+            it.maxRetransmits = 0
         }
 
         controlChannel = pc?.createDataChannel("control", controlConfig)
@@ -288,10 +280,9 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.request(HttpMethod.Get) { builder: HttpRequestBuilder ->
-                    builder.url(getUrl)
-                    builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    builder.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                client.get(getUrl) {
+                    header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
                 sendPostRequest(offer, id)
             } catch (e: Exception) {
@@ -311,13 +302,12 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.request(HttpMethod.Post) { builder: HttpRequestBuilder ->
-                    builder.url(postUrl)
-                    builder.contentType(ContentType.parse("application/sdp"))
-                    builder.header("Origin", "http://$host")
-                    builder.header("Referer", "http://$host/")
-                    builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    builder.body = offer
+                val response = client.post(postUrl) {
+                    contentType = ContentType.parse("application/sdp")
+                    header("Origin", "http://$host")
+                    header("Referer", "http://$host/")
+                    header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    body = offer
                 }
                 val responseBody = response.bodyAsText()
                 if (serial != id) return@launch
