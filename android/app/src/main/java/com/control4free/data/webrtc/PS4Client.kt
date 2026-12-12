@@ -254,8 +254,7 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.get<String> {
-                    url(getUrl)
+                client.get<String>(getUrl) {
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
@@ -277,13 +276,12 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.post<String> {
-                    url(postUrl)
+                val response = client.post<String>(postUrl) {
                     contentType(ContentType.parse("application/sdp"))
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    body = offer
+                    setBody(offer)
                 }
                 if (serial != id) return@launch
 
@@ -542,6 +540,11 @@ class PS4Client(
     override fun onMessage(buffer: org.webrtc.DataChannel.Buffer) {
         val text = String(buffer.data.array())
         handle(text)
+    }
+
+    // Required by DataChannel.Observer interface
+    override fun onBufferedAmountChange(previousAmount: Long) {
+        // Not used but required by interface
     }
 
     // MARK: - PeerConnection.Observer (stubs)

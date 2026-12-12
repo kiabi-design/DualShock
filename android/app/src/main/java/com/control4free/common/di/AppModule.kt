@@ -32,6 +32,7 @@ import org.koin.dsl.single
 import org.koin.dsl.factory
 import org.koin.dsl.get
 import org.koin.dsl.viewModel
+import org.koin.dsl.definition.BeanDefinition
 import org.webrtc.PeerConnectionFactory
 
 fun appModule(context: Context): Module = module {
