@@ -16,9 +16,9 @@ import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,14 +47,21 @@ class PS4Client(
     private val _rtt = MutableStateFlow<Int>(0)
     override val rtt = _rtt.asStateFlow()
 
+    // Use callbackFlow instead of Channel.receiveAsFlow() for compatibility
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.receiveAsFlow()
+    override val notice: kotlinx.coroutines.flow.Flow<String> = callbackFlow {
+        _notice.consumeEach { trySend(it) }
+    }
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.receiveAsFlow()
+    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = callbackFlow {
+        _padLost.consumeEach { trySend(it) }
+    }
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.receiveAsFlow()
+    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = callbackFlow {
+        _rumble.consumeEach { trySend(it) }
+    }
 
     // Connection state
     private var host = ""
@@ -254,7 +261,8 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.get<String>(getUrl) {
+                client.get<String> {
+                    url(getUrl)
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
@@ -276,12 +284,13 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.post<String>(postUrl) {
+                val response = client.post<String> {
+                    url(postUrl)
                     contentType(ContentType.parse("application/sdp"))
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    setBody(offer)
+                    body = offer
                 }
                 if (serial != id) return@launch
 
