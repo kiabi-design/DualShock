@@ -6,16 +6,6 @@ import com.control4free.domain.model.PadInfo
 import com.control4free.domain.model.PadState
 import com.control4free.domain.model.RPCError
 import com.control4free.domain.repository.PS4Repository
-import io.ktor.client.*
-import io.ktor.client.engine.android.*
-import io.ktor.client.plugins.*
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.*
-import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.HttpMethod
-import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -26,9 +16,14 @@ import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
 import org.webrtc.*
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.TimeUnit
 
 /**
  * Android implementation of PS4 WebRTC client using Stream WebRTC.
@@ -144,23 +139,28 @@ class PS4Client(
         return Result.success(Unit)
     }
 
+    // Shared OkHttp client for HTTP requests
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .writeTimeout(6, TimeUnit.SECONDS)
+        .build()
+
     override suspend fun testConnection(host: String): Result<String> = coroutineScope {
         val urlString = "http://$host/"
-        val client = HttpClient(Android) {
-            install(HttpTimeout) {
-                requestTimeoutMillis = 5000
-                connectTimeoutMillis = 5000
-            }
-        }
+        val request = Request.Builder()
+            .url(urlString)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .get()
+            .build()
         try {
-            val response = client.get(urlString)
-            val body = response.bodyAsText()
+            val response = httpClient.newCall(request).execute()
+            val body = response.body?.string() ?: ""
             val version = extractVersion(body) ?: "OK"
             Result.success("PS4 доступна (v$version)")
         } catch (e: Exception) {
             Result.failure(e)
-        } finally {
-            client.close()
         }
     }
 
@@ -277,47 +277,38 @@ class PS4Client(
 
     private fun doInitialGetThenPost(offer: String, id: Int) {
         val getUrl = "http://$host/"
-        val client = HttpClient(Android) {
-            install(HttpTimeout) {
-                requestTimeoutMillis = 6000
-            }
-        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.request {
-                    method = HttpMethod.Get
-                    url.takeFrom(getUrl)
-                    header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                }
+                val request = Request.Builder()
+                    .url(getUrl)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { /* ignore response body */ }
                 sendPostRequest(offer, id)
             } catch (e: Exception) {
                 if (serial == id) fail(e.message ?: "Initial GET failed")
-            } finally {
-                client.close()
             }
         }
     }
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val client = HttpClient(Android) {
-            install(HttpTimeout) {
-                requestTimeoutMillis = 6000
-            }
-        }
+        val mediaType = MediaType.parse("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.request {
-                    method = HttpMethod.Post
-                    url.takeFrom(postUrl)
-                    contentType(ContentType.parse("application/sdp"))
-                    header("Origin", "http://$host")
-                    header("Referer", "http://$host/")
-                    header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    body = offer
-                }
-                val responseBody = response.bodyAsText()
+                val requestBody = RequestBody.create(offer, mediaType)
+                val request = Request.Builder()
+                    .url(postUrl)
+                    .header("Origin", "http://$host")
+                    .header("Referer", "http://$host/")
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    .post(requestBody)
+                    .build()
+                val response = httpClient.newCall(request).execute()
+                val responseBody = response.body?.string() ?: ""
+                response.close()
                 if (serial != id) return@launch
 
                 pc?.setRemoteDescription(object : SdpObserver {
@@ -330,8 +321,6 @@ class PS4Client(
                 }, SessionDescription(SessionDescription.Type.ANSWER, responseBody))
             } catch (e: Exception) {
                 if (serial == id) fail(e.message ?: "POST failed")
-            } finally {
-                client.close()
             }
         }
     }
