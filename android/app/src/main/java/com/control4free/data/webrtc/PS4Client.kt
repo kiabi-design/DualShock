@@ -135,7 +135,7 @@ class PS4Client(
         didInitialGet = false
         wantedPad = null
         _pads.value = emptyList()
-        setClientState(ClientState.Idle)
+        _state.value = ClientState.Idle
         return Result.success(Unit)
     }
 
@@ -202,13 +202,9 @@ class PS4Client(
 
     // MARK: - Connection
 
-    private fun setClientState(newState: ClientState) {
-        _state.value = newState
-    }
-
     private fun openPeer() {
         closePeer()
-        setClientState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
+        _state.value = if (everConnected) ClientState.Reconnecting() else ClientState.Connecting()
 
         // Stream WebRTC: RTCConfiguration - try constructor with iceServers
         val config = PeerConnection.RTCConfiguration(emptyList())
@@ -330,13 +326,13 @@ class PS4Client(
         closePeer()
         if (everConnected) {
             didInitialGet = false
-            setClientState(ClientState.Reconnecting())
+            _state.value = ClientState.Reconnecting()
             CoroutineScope(Dispatchers.IO).launch {
                 delay(1500)
                 if (serial == this@PS4Client.serial) openPeer()
             }
         } else {
-            setClientState(ClientState.Failed(message))
+            _state.value = ClientState.Failed(message)
         }
     }
 
@@ -367,7 +363,7 @@ class PS4Client(
         history.clear()
         lastButtons = 0
         dirty = true
-        setClientState(ClientState.Connected())
+        _state.value = ClientState.Connected()
 
         request("info", emptyList()).onSuccess { result ->
             if (result is Map<*, *>) {
