@@ -61,13 +61,6 @@ android {
 }
 
 dependencies {
-<<<<<<< HEAD
-    // AndroidX core
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
-=======
     // Core Android
     val core_ktx_version = "1.13.1"
     val lifecycle_version = "2.7.0"
@@ -117,29 +110,48 @@ dependencies {
     // koin-androidx-viewmodel not available as separate artifact in 3.5.6
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
 
-    // Compose
-    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
-    implementation(composeBom)
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.navigation:navigation-compose:2.7.7")
-
-    // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-
-    // WebRTC (Stream fork on Maven Central, org.webrtc.* packages)
+    // WebRTC - Stream fork (on Maven Central, same org.webrtc.* packages)
     implementation("io.getstream:stream-webrtc-android:1.1.1")
 
-    // HTTP (signaling + discovery)
+    // Network - Ktor
+    val ktor_version = "3.0.0"
+    implementation("io.ktor:ktor-client-android:$ktor_version")
+    implementation("io.ktor:ktor-client-core:$ktor_version")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor_version")
+    implementation("io.ktor:ktor-client-logging:$ktor_version")
+
+    // OkHttp (for Discovery scanning)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // QR: CameraX for the preview/analysis, ZXing for decoding and generation
-    val cameraX = "1.3.3"
-    implementation("androidx.camera:camera-core:$cameraX")
-    implementation("androidx.camera:camera-camera2:$cameraX")
-    implementation("androidx.camera:camera-lifecycle:$cameraX")
-    implementation("androidx.camera:camera-view:$cameraX")
-    implementation("com.google.zxing:core:3.5.3")
+    // DataStore (Preferences)
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.datastore:datastore-core:1.1.1")
+
+    // CameraX + ML Kit for QR scanning
+    val camerax_version = "1.3.3"
+    implementation("androidx.camera:camera-core:$camerax_version")
+    implementation("androidx.camera:camera-camera2:$camerax_version")
+    implementation("androidx.camera:camera-lifecycle:$camerax_version")
+    implementation("androidx.camera:camera-view:$camerax_version")
+    implementation("androidx.camera:camera-video:$camerax_version")
+
+    // ML Kit Barcode Scanning
+    implementation("com.google.mlkit:barcode-scanning:17.2.0")
+
+    // ZXing for QR generation
+    implementation("com.google.zxing:core:3.5.2")
+
+    // Sensors & Input
+    implementation("androidx.core:core-splashscreen:1.0.1")
+
+    // Coil for images (if needed)
+    implementation("io.coil-kt:coil-compose:2.6.0")
+
+    // Testing
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

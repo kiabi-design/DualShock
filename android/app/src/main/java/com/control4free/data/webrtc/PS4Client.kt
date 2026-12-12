@@ -10,8 +10,6 @@ import io.ktor.client.*
 import io.ktor.client.engine.android.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.get
-import io.ktor.client.request.post
 import io.ktor.client.request.*
 import io.ktor.http.ContentType
 import io.ktor.serialization.kotlinx.json.*
@@ -123,9 +121,7 @@ class PS4Client(
             }
         }
         try {
-            val response = client.get<String> {
-                url = urlString
-            }
+            val response = client.get<String>(urlString)
             val version = extractVersion(response) ?: "OK"
             Result.success("PS4 доступна (v$version)")
         } catch (e: Exception) {
@@ -259,7 +255,7 @@ class PS4Client(
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 client.get<String> {
-                    url = getUrl
+                    url(getUrl)
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
                     header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
@@ -282,8 +278,8 @@ class PS4Client(
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val response = client.post<String> {
-                    url = postUrl
-                    contentType = ContentType.parse("application/sdp")
+                    url(postUrl)
+                    contentType(ContentType.parse("application/sdp"))
                     header("Origin", "http://$host")
                     header("Referer", "http://$host/")
                     header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")

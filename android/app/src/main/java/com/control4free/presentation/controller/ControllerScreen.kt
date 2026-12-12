@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.align
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -20,7 +19,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Rect.inset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -261,7 +259,7 @@ data class ElementBounds(
     val width: Float,
     val height: Float
 ) {
-    val rect: Rect = Rect(left, top, left + width, top + height).inset(-4f, -4f)
+    val rect: Rect = Rect(left - 4f, top - 4f, left + width + 4f, top + height + 4f)
     val centerX: Float = left + width / 2
     val centerY: Float = top + height / 2
     val radius: Float = minOf(width, height) / 2 * 0.7f
