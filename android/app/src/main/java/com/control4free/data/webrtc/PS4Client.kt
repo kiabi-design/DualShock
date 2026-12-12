@@ -135,7 +135,7 @@ class PS4Client(
         didInitialGet = false
         wantedPad = null
         _pads.value = emptyList()
-        setState(ClientState.Idle)
+        updateState(ClientState.Idle)
         return Result.success(Unit)
     }
 
@@ -202,13 +202,13 @@ class PS4Client(
 
     // MARK: - Connection
 
-    private fun setState(newState: ClientState) {
+    private fun updateState(newState: ClientState) {
         _state.value = newState
     }
 
     private fun openPeer() {
         closePeer()
-        setState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
+        updateState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
 
         // Stream WebRTC: RTCConfiguration - try constructor with iceServers
         val config = PeerConnection.RTCConfiguration(emptyList())
@@ -295,10 +295,10 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val mediaType = MediaType.parse("application/sdp")
+        val mediaType = MediaType.Companion.parse("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val requestBody = RequestBody.create(offer, mediaType)
+                val requestBody = RequestBody.create(mediaType, offer)
                 val request = Request.Builder()
                     .url(postUrl)
                     .header("Origin", "http://$host")
@@ -330,13 +330,13 @@ class PS4Client(
         closePeer()
         if (everConnected) {
             didInitialGet = false
-            setState(ClientState.Reconnecting())
+            updateState(ClientState.Reconnecting())
             CoroutineScope(Dispatchers.IO).launch {
                 delay(1500)
                 if (serial == this@PS4Client.serial) openPeer()
             }
         } else {
-            setState(ClientState.Failed(message))
+            updateState(ClientState.Failed(message))
         }
     }
 
@@ -367,7 +367,7 @@ class PS4Client(
         history.clear()
         lastButtons = 0
         dirty = true
-        setState(ClientState.Connected())
+        updateState(ClientState.Connected())
 
         request("info", emptyList()).onSuccess { result ->
             if (result is Map<*, *>) {
