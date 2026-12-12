@@ -293,17 +293,18 @@ final class SettingsViewController: UIViewController {
 
         // Section 2: Control & Gyro
         let controlCard = makeCard()
-        let controlSection = SectionCard(card: controlCard, title: tr("Управление и Гиро-руль", "Control & Gyro"), rows: [
+        let controlSection = SectionCard(card: controlCard, title: tr("Управление и Гироскоп", "Control & Gyroscope"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
-            makeSwitchRow(icon: "rotate.3d", title: tr("Гиро-стик", "Gyro Stick"), subtitle: tr("Наклон телефона заменяет левый стик", "Phone tilt replaces the left stick"), key: "gyroSteeringEnabled", defaultOn: false, onChange: { [weak self] isOn in
-                // The InputManager keeps its own copy of this flag and starts/stops the motion sensor,
-                // so it has to be told - writing UserDefaults alone is not enough.
-                self?.inputManager.setGyroSteeringEnabled(isOn)
+            makeSelectRow(icon: "rotate.3d", title: tr("Гироскоп", "Gyroscope"),
+                          options: [tr("Выкл", "Off"), tr("Левый стик", "Left Stick"), tr("Правый стик", "Right Stick")],
+                          selectedIndex: gyroSelectionIndex()) { [weak self] index in
+                switch index {
+                case 1: self?.inputManager.setGyroSteering(target: .left)
+                case 2: self?.inputManager.setGyroSteering(target: .right)
+                default: self?.inputManager.setGyroSteering(target: nil)
+                }
                 self?.refreshGyroRows()
-            }),
-            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Гиро по вертикали (Y)", "Gyro Vertical (Y)"), subtitle: tr("Наклон вперёд/назад двигает левый стик вверх/вниз", "Tilt forward/back moves the left stick up/down"), key: "gyroSteeringVertical", defaultOn: true, onChange: { [weak self] isOn in
-                self?.inputManager.setGyroSteeringVertical(isOn)
-            }),
+            },
             makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, defaultValue: 1.0, format: { String(format: "%.1fx", Double($0)) }, tag: 10),
             makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, defaultValue: 0.05, format: { String(format: "%.0f°", Double($0) * 180 / Double.pi) }, tag: 11),
             makeSliderRow(icon: "waveform", title: tr("Сглаживание", "Smoothing"), key: "gyroSteeringSmoothing", min: 0, max: 0.99, step: 0.01, defaultValue: 0.85, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 12),
@@ -659,6 +660,11 @@ final class SettingsViewController: UIViewController {
             row.statusDotColor = Theme.textTertiary
         }
         if row.subtitle != text { row.subtitle = text }
+    }
+
+    private func gyroSelectionIndex() -> Int {
+        guard inputManager.isGyroSteeringEnabled else { return 0 }
+        return inputManager.gyroSteeringTarget == .left ? 1 : 2
     }
 
     private func refreshGyroRows() {

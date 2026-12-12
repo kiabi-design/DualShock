@@ -50,16 +50,19 @@ final class InputManager {
     private var gyroSteeringZeroRoll: Double = 0      // calibrated zero offset
     private var gyroSteeringLastLX: Double = 128      // smoothed output
     private var gyroSteeringCurrentAngle: Double?     // latest wheel angle (for calibration)
-    private var _gyroSteeringVertical = true           // forward/back tilt drives left stick Y too
+    private var _gyroSteeringTarget: GyroTarget = .left // which stick the gyro replaces
     private var gyroSteeringZeroPitch: Double = 0      // calibrated forward/back tilt
     private var gyroSteeringLastLY: Double = 128       // smoothed output Y
     private var gyroSteeringCurrentPitch: Double?      // latest forward/back tilt (for calibration)
 
     // Public getters
     /// Called when gyro steering is switched from the on-screen button.
+    /// Which stick the gyro drives (both axes). Only one stick at a time, so there are never conflicts.
+    enum GyroTarget: String { case left, right }
+
     var onGyroSteeringChange: ((Bool) -> Void)?
     var isGyroSteeringEnabled: Bool { _gyroSteeringEnabled }
-    var gyroSteeringVertical: Bool { _gyroSteeringVertical }
+    var gyroSteeringTarget: GyroTarget { _gyroSteeringTarget }
     var gyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringSensitivity: Double { _gyroSteeringSensitivity }
     var gyroSteeringDeadzone: Double { _gyroSteeringDeadzone }
@@ -107,7 +110,7 @@ final class InputManager {
         _gyroSteeringSmoothing = defaults.object(forKey: "gyroSteeringSmoothing") != nil ? defaults.double(forKey: "gyroSteeringSmoothing") : 0.85
         gyroSteeringZeroRoll = UserDefaults.standard.double(forKey: "gyroSteeringZeroAngle")
         gyroSteeringZeroPitch = defaults.double(forKey: "gyroSteeringZeroPitch")
-        _gyroSteeringVertical = defaults.object(forKey: "gyroSteeringVertical") != nil ? defaults.bool(forKey: "gyroSteeringVertical") : true
+        _gyroSteeringTarget = GyroTarget(rawValue: defaults.string(forKey: "gyroSteeringTarget") ?? "") ?? .left
         if _gyroSteeringEnabled {
             startGyroSteering()
         }
@@ -120,7 +123,7 @@ final class InputManager {
         UserDefaults.standard.set(_gyroSteeringSmoothing, forKey: "gyroSteeringSmoothing")
         UserDefaults.standard.set(gyroSteeringZeroRoll, forKey: "gyroSteeringZeroAngle")
         UserDefaults.standard.set(gyroSteeringZeroPitch, forKey: "gyroSteeringZeroPitch")
-        UserDefaults.standard.set(_gyroSteeringVertical, forKey: "gyroSteeringVertical")
+        UserDefaults.standard.set(_gyroSteeringTarget.rawValue, forKey: "gyroSteeringTarget")
     }
 
     func toggleGyroSteering() {
@@ -132,6 +135,23 @@ final class InputManager {
         } else {
             stopGyroSteering()
         }
+    }
+
+    /// nil = gyro off, otherwise gyro replaces that stick completely (the other stick is untouched).
+    func setGyroSteering(target: GyroTarget?) {
+        guard let target = target else {
+            setGyroSteeringEnabled(false)
+            onGyroSteeringChange?(false)
+            return
+        }
+        _gyroSteeringTarget = target
+        if _gyroSteeringEnabled {
+            saveGyroSteeringSettings()
+            mergeAndEmit()   // the previously driven stick goes back to its normal sources immediately
+        } else {
+            setGyroSteeringEnabled(true)
+        }
+        onGyroSteeringChange?(true)
     }
 
     func setGyroSteeringEnabled(_ enabled: Bool) {
@@ -160,11 +180,6 @@ final class InputManager {
         saveGyroSteeringSettings()
     }
 
-    func setGyroSteeringVertical(_ enabled: Bool) {
-        _gyroSteeringVertical = enabled
-        saveGyroSteeringSettings()
-    }
-
     /// Back to factory values (used by "Reset All" in Settings so the cached values don't overwrite the reset).
     func resetGyroSteeringSettings() {
         let wasEnabled = _gyroSteeringEnabled
@@ -174,7 +189,7 @@ final class InputManager {
         _gyroSteeringSmoothing = 0.85
         gyroSteeringZeroRoll = 0
         gyroSteeringZeroPitch = 0
-        _gyroSteeringVertical = true
+        _gyroSteeringTarget = .left
         saveGyroSteeringSettings()
         if wasEnabled { stopGyroSteering() }
     }
@@ -260,7 +275,7 @@ final class InputManager {
 
         let x = normalizedAxis(wrapped(angle - gyroSteeringZeroRoll))
         // Top edge away from the player = push the stick forward (up = smaller Y on PS4)
-        let y = _gyroSteeringVertical ? -normalizedAxis(pitch - gyroSteeringZeroPitch) : 0
+        let y = -normalizedAxis(pitch - gyroSteeringZeroPitch)
         applySteering(x: x, y: y)
     }
 
@@ -823,13 +838,27 @@ final class InputManager {
         merged.l2 = max(merged.l2, mouseInput.l2)
         merged.r2 = max(merged.r2, mouseInput.r2)
 
-        // Gyro acts as the whole left stick (X and Y). As soon as a physical stick or the on-screen left stick
-        // is touched, that one takes over, so the touch stick keeps working while gyro is on.
-        let leftStickInUse = gamepadInput.lx != 128 || gamepadInput.ly != 128
-            || touchInput.lx != 128 || touchInput.ly != 128
-        if gyroSteeringEnabled && !leftStickInUse {
-            merged.lx = gyroSteeringInput.lx
-            merged.ly = gyroSteeringInput.ly
+        // Gyro acts as one whole stick (X and Y): the one chosen in Settings. As soon as a physical stick,
+        // the mouse or the on-screen stick of that same side is used, it takes over, so touch keeps working
+        // while gyro is on. The other stick is never affected.
+        if gyroSteeringEnabled {
+            switch _gyroSteeringTarget {
+            case .left:
+                let inUse = gamepadInput.lx != 128 || gamepadInput.ly != 128
+                    || touchInput.lx != 128 || touchInput.ly != 128
+                if !inUse {
+                    merged.lx = gyroSteeringInput.lx
+                    merged.ly = gyroSteeringInput.ly
+                }
+            case .right:
+                let inUse = gamepadInput.rx != 128 || gamepadInput.ry != 128
+                    || touchInput.rx != 128 || touchInput.ry != 128
+                    || mouseInput.rx != 128 || mouseInput.ry != 128
+                if !inUse {
+                    merged.rx = gyroSteeringInput.lx
+                    merged.ry = gyroSteeringInput.ly
+                }
+            }
         }
 
         // The GYRO on-screen button only toggles gyro locally. It is not a PS4 button, and sending its
