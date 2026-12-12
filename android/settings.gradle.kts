@@ -4,12 +4,6 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    plugins {
-        id("com.android.application") version "8.5.0" apply false
-        id("org.jetbrains.kotlin.android") version "2.0.0" apply false
-        id("org.jetbrains.kotlin.plugin.serialization") version "2.0.0" apply false
-        id("org.jetbrains.kotlin.plugin.compose") version "2.0.0" apply false
-    }
 }
 
 dependencyResolutionManagement {
@@ -17,9 +11,25 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri("https://jitpack.io") }
     }
 }
 
 rootProject.name = "Control4Free"
 include(":app")
+
+// On GitHub Actions, report why a build failed as workflow annotations.
+if (System.getenv("GITHUB_ACTIONS") == "true") {
+    gradle.buildFinished {
+        val failure = failure
+        if (failure != null) {
+            var t: Throwable? = failure
+            var n = 0
+            while (t != null && n < 6) {
+                val msg = (t.message ?: t.javaClass.name).replace("\n", " | ").take(500)
+                println("::error::" + msg)
+                t = t.cause
+                n++
+            }
+        }
+    }
+}
