@@ -77,7 +77,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew clean assembleDebug --no-daemon
 
       - name: Build Release APK (unsigned)
         run: ./gradlew assembleRelease --no-daemon
