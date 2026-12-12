@@ -19,6 +19,9 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import io.ktor.client.request.HttpRequestBuilder
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,15 +50,42 @@ class PS4Client(
     private val _rtt = MutableStateFlow<Int>(0)
     override val rtt = _rtt.asStateFlow()
 
-    // Use channelFlow to convert Channel to Flow
+    // Use channelFlow builder to convert Channel to Flow (consumeAsFlow not available in this kotlinx.coroutines version)
     private val _notice = Channel<String>(Channel.CONFLATED)
-    override val notice: kotlinx.coroutines.flow.Flow<String> = _notice.consumeAsFlow()
+    override val notice: kotlinx.coroutines.flow.Flow<String> = channelFlow {
+        try {
+            while (true) {
+                val item = _notice.receive()
+                trySend(item)
+            }
+        } catch (e: ClosedReceiveChannelException) {
+            // Channel closed, terminate flow
+        }
+    }
 
     private val _padLost = Channel<Unit>(Channel.CONFLATED)
-    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = _padLost.consumeAsFlow()
+    override val padLost: kotlinx.coroutines.flow.Flow<Unit> = channelFlow {
+        try {
+            while (true) {
+                val item = _padLost.receive()
+                trySend(item)
+            }
+        } catch (e: ClosedReceiveChannelException) {
+            // Channel closed, terminate flow
+        }
+    }
 
     private val _rumble = Channel<PS4Repository.RumbleEvent>(Channel.CONFLATED)
-    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = _rumble.consumeAsFlow()
+    override val rumble: kotlinx.coroutines.flow.Flow<PS4Repository.RumbleEvent> = channelFlow {
+        try {
+            while (true) {
+                val item = _rumble.receive()
+                trySend(item)
+            }
+        } catch (e: ClosedReceiveChannelException) {
+            // Channel closed, terminate flow
+        }
+    }
 
     // Connection state
     private var host = ""
@@ -122,8 +152,9 @@ class PS4Client(
             }
         }
         try {
-            val response = client.get<String>(urlString)
-            val version = extractVersion(response) ?: "OK"
+            val response = client.get(urlString)
+            val body = response.bodyAsText()
+            val version = extractVersion(body) ?: "OK"
             Result.success("PS4 доступна (v$version)")
         } catch (e: Exception) {
             Result.failure(e)
@@ -178,9 +209,8 @@ class PS4Client(
         closePeer()
         setState(if (everConnected) ClientState.Reconnecting() else ClientState.Connecting())
 
-        val config = PeerConnection.RTCConfiguration().apply {
-            iceServers = emptyList()  // ICE-lite: PS4 provides host candidate
-        }
+        // Stream WebRTC: RTCConfiguration constructor requires iceServers parameter
+        val config = PeerConnection.RTCConfiguration(emptyList())
         val constraints = MediaConstraints()
         pc = factory.createPeerConnection(config, constraints, this)
         if (pc == null) {
@@ -188,15 +218,11 @@ class PS4Client(
             return
         }
 
-        // Stream WebRTC DataChannel.Init uses different property names
-        val controlConfig = DataChannel.Init().apply {
-            negotiated = true
-            id = 0
+        // Stream WebRTC DataChannel.Init - use constructor with parameters
+        val controlConfig = DataChannel.Init(true, 0).apply {
             ordered = true
         }
-        val inputConfig = DataChannel.Init().apply {
-            negotiated = true
-            id = 1
+        val inputConfig = DataChannel.Init(false, 1).apply {
             ordered = false
             maxRetransmits = 0
         }
@@ -255,9 +281,10 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                client.get<String>(getUrl) {
-                    header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                client.get<String> { builder: HttpRequestBuilder ->
+                    builder.url(getUrl)
+                    builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    builder.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 }
                 sendPostRequest(offer, id)
             } catch (e: Exception) {
@@ -277,12 +304,13 @@ class PS4Client(
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val response = client.post<String>(postUrl) {
-                    contentType(ContentType.parse("application/sdp"))
-                    header("Origin", "http://$host")
-                    header("Referer", "http://$host/")
-                    header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-                    body = offer
+                val response = client.post<String> { builder: HttpRequestBuilder ->
+                    builder.url(postUrl)
+                    builder.contentType(ContentType.parse("application/sdp"))
+                    builder.header("Origin", "http://$host")
+                    builder.header("Referer", "http://$host/")
+                    builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    builder.body = offer
                 }
                 if (serial != id) return@launch
 
