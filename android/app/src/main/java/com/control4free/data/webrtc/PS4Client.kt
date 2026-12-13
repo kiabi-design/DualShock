@@ -292,6 +292,7 @@ class PS4Client(
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
         val mediaType = MediaType.get("application/sdp")
