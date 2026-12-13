@@ -20,7 +20,6 @@ import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.toMediaType
 import org.webrtc.*
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
@@ -295,7 +294,7 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val mediaType = "application/sdp".toMediaType()
+        val mediaType = MediaType.Companion.get("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val requestBody = RequestBody.create(mediaType, offer)
