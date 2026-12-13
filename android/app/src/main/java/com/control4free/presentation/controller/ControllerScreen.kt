@@ -5,14 +5,10 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.align
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -124,8 +120,8 @@ fun ControllerScreen(
                                             elementHeight = bounds.height
                                         )
                                     }
-                                    // Process drag
-                                    drag { change: PointerInputChange, _ ->
+                                    // Process drag - requires pointerId parameter in newer Compose
+                                    drag(id) { change: PointerInputChange ->
                                         touchStates[id]?.let { ts ->
                                             ts.currentPos = change.position
                                             touchStates[id] = ts.copy(currentPos = change.position)
@@ -338,13 +334,13 @@ data class TouchState(
 }
 
 /** Determine if a control is currently pressed (for visual feedback). */
-private fun getPressedState(kind: Kind, touchStates: Map<Int, TouchState>): Boolean {
+private fun getPressedState(kind: Kind, touchStates: Map<PointerId, TouchState>): Boolean {
     return touchStates.values.any { it.kind == kind }
 }
 
 /** Build PadState from active touches and emit to viewModel. */
 private fun buildAndEmitPadState(
-    touchStates: Map<Int, TouchState>,
+    touchStates: Map<PointerId, TouchState>,
     viewModel: ControllerViewModel,
     bounds: Map<Kind, ElementBounds>
 ) {
@@ -370,7 +366,7 @@ private fun buildAndEmitPadState(
             Kind.TOUCHPAD -> {
                 val nx = ((track.currentPos.x - b.left) / maxOf(b.width, 1f)).coerceIn(0f, 1f)
                 val ny = ((track.currentPos.y - b.top) / maxOf(b.height, 1f)).coerceIn(0f, 1f)
-                padTouches.add(id to (nx to ny))
+                padTouches.add(id.value to (nx to ny))
             }
             else -> {
                 pressed.add(kind)

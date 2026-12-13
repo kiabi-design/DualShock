@@ -294,7 +294,7 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val mediaType = "application/sdp".toMediaType()
+        val mediaType = MediaType.get("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val requestBody = RequestBody.create(mediaType, offer)

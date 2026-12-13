@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.control4free.presentation.keymapping
 
 import androidx.compose.foundation.background
