@@ -25,6 +25,11 @@ import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 
+// Helper to create MediaType without deprecation warnings
+@Suppress("DEPRECATION")
+private fun createSdpMediaType(): MediaType = MediaType.parse("application/sdp")
+private val SDP_MEDIA_TYPE = createSdpMediaType()
+
 /**
  * Android implementation of PS4 WebRTC client using Stream WebRTC.
  * Mirrors the iOS PS4Client.swift logic exactly.
@@ -294,10 +299,9 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val mediaType = MediaType.parse("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val requestBody = RequestBody.create(mediaType, offer)
+                val requestBody = RequestBody.create(SDP_MEDIA_TYPE, offer)
                 val request = Request.Builder()
                     .url(postUrl)
                     .header("Origin", "http://$host")
