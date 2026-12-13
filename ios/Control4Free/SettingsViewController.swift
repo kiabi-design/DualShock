@@ -305,18 +305,6 @@ final class SettingsViewController: UIViewController {
                 }
                 self?.refreshGyroRows()
             },
-            makeSwitchRow(icon: "gamecontroller", title: tr("Гироскоп геймпада → правый стик", "Gamepad Gyro → Right Stick"), subtitle: tr("Датчики самого геймпада (DualShock 4 / DualSense) водят камеру", "The gamepad's own motion sensors (DualShock 4 / DualSense) move the camera"), key: "gamepadGyroEnabled", defaultOn: false, onChange: { [weak self] isOn in
-                self?.inputManager.setGamepadGyroEnabled(isOn)
-                self?.refreshGyroRows()
-            }),
-            makeSwitchRow(icon: "arrow.left.and.right", title: tr("Инверсия по X (гироскоп геймпада)", "Invert X (gamepad gyro)"), subtitle: tr("Если камера поворачивается не в ту сторону", "If the camera turns the wrong way"), key: "gamepadGyroInvertX", defaultOn: false, onChange: { [weak self] isOn in
-                guard let self = self else { return }
-                self.inputManager.setGamepadGyroInvert(x: isOn, y: self.inputManager.gamepadGyroInvertY)
-            }),
-            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия по Y (гироскоп геймпада)", "Invert Y (gamepad gyro)"), subtitle: tr("Если камера смотрит вверх/вниз наоборот", "If the camera looks up/down the wrong way"), key: "gamepadGyroInvertY", defaultOn: false, onChange: { [weak self] isOn in
-                guard let self = self else { return }
-                self.inputManager.setGamepadGyroInvert(x: self.inputManager.gamepadGyroInvertX, y: isOn)
-            }),
             makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, defaultValue: 1.0, format: { String(format: "%.1fx", Double($0)) }, tag: 10),
             makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, defaultValue: 0.05, format: { String(format: "%.0f°", Double($0) * 180 / Double.pi) }, tag: 11),
             makeSliderRow(icon: "waveform", title: tr("Сглаживание", "Smoothing"), key: "gyroSteeringSmoothing", min: 0, max: 0.99, step: 0.01, defaultValue: 0.85, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 12),
@@ -535,7 +523,13 @@ final class SettingsViewController: UIViewController {
         app.showPads()
     }
 
-    @objc private func openGamepadSettings() { openGamepadTest() }
+    /// Settings -> Devices -> Gamepad: status, the gamepad's own gyroscope, test screen.
+    @objc private func openGamepadSettings() {
+        let nav = UINavigationController(rootViewController: GamepadSettingsViewController())
+        nav.overrideUserInterfaceStyle = .dark
+        nav.modalPresentationStyle = .formSheet
+        present(nav, animated: true)
+    }
     @objc private func openKeyboardSettings() { openKeyMapping() }
     @objc private func cycleMouseMode() {
         let current = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
@@ -659,6 +653,7 @@ final class SettingsViewController: UIViewController {
             let text = mouseModeText()
             if mouseRow.valueBadge != text { mouseRow.valueBadge = text }
         }
+        refreshGyroRows()
     }
 
     private func updateDeviceRow(tag: Int, device: GCDevice?) {
@@ -790,6 +785,183 @@ private class SectionCard {
                     sep.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
                 ])
             }
+        }
+    }
+}
+
+// MARK: - GamepadSettingsViewController
+
+/// Settings -> Devices -> Gamepad: status of the connected gamepad, the gamepad's own gyroscope
+/// (drives the right stick) and the test screen.
+private final class GamepadSettingsViewController: UIViewController {
+    private let inputManager = InputManager.shared
+    private let scrollView = SettingsScrollView()
+    private let stack = UIStackView()
+    private var statusRow: RowView?
+    private var motionRow: RowView?
+    private var timer: Timer?
+
+    deinit { timer?.invalidate() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = tr("Геймпад", "Gamepad")
+        view.backgroundColor = Theme.background
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: tr("Готово", "Done"),
+            style: .done,
+            target: self,
+            action: #selector(doneTapped)
+        )
+
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.delaysContentTouches = false
+        view.addSubview(scrollView)
+
+        stack.axis = .vertical
+        stack.spacing = 18
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            scrollView.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: guide.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            stack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32),
+        ])
+
+        buildSections()
+        refresh()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        refresh()
+        timer?.invalidate()
+        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in self?.refresh() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        timer?.invalidate()
+        timer = nil
+    }
+
+    @objc private func doneTapped() { dismiss(animated: true) }
+
+    // MARK: Sections
+
+    private func buildSections() {
+        let status = makeInfoRow(icon: "gamecontroller.fill", title: tr("Геймпад", "Gamepad"), showsDot: true)
+        let motion = makeInfoRow(icon: "gyroscope", title: tr("Датчики движения", "Motion sensors"), showsDot: false)
+        statusRow = status
+        motionRow = motion
+        addSection(tr("Устройство", "Device"), rows: [status, motion])
+
+        addSection(tr("Гироскоп геймпада", "Gamepad Gyroscope"), rows: [
+            makeSwitchRow(icon: "gamecontroller", title: tr("Гироскоп → правый стик", "Gyro → Right Stick"),
+                          subtitle: tr("Датчики самого геймпада (DualShock 4 / DualSense) водят камеру", "The gamepad's own motion sensors (DualShock 4 / DualSense) move the camera"),
+                          key: "gamepadGyroEnabled") { [weak self] isOn in
+                self?.inputManager.setGamepadGyroEnabled(isOn)
+            },
+            makeSwitchRow(icon: "arrow.left.and.right", title: tr("Инверсия по X", "Invert X"),
+                          subtitle: tr("Если камера поворачивается не в ту сторону", "If the camera turns the wrong way"),
+                          key: "gamepadGyroInvertX") { [weak self] isOn in
+                guard let self = self else { return }
+                self.inputManager.setGamepadGyroInvert(x: isOn, y: self.inputManager.gamepadGyroInvertY)
+            },
+            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия по Y", "Invert Y"),
+                          subtitle: tr("Если камера смотрит вверх/вниз наоборот", "If the camera looks up/down the wrong way"),
+                          key: "gamepadGyroInvertY") { [weak self] isOn in
+                guard let self = self else { return }
+                self.inputManager.setGamepadGyroInvert(x: self.inputManager.gamepadGyroInvertX, y: isOn)
+            },
+        ])
+
+        let test = RowView()
+        test.iconImage = UIImage(systemName: "slider.horizontal.3")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        test.iconTintColor = Theme.textTertiary
+        test.title = tr("Тест геймпада", "Gamepad Test")
+        test.showsChevron = true
+        test.highlightable = true
+        test.addTarget(self, action: #selector(openTest), for: .touchUpInside)
+        addSection(tr("Проверка", "Check"), rows: [test])
+    }
+
+    private func addSection(_ title: String, rows: [UIView]) {
+        let card = UIView()
+        card.backgroundColor = Theme.surface
+        card.layer.cornerRadius = 16
+        card.layer.borderWidth = 1 / UIScreen.main.scale
+        card.layer.borderColor = Theme.border
+        card.clipsToBounds = true
+        _ = SectionCard(card: card, title: title, rows: rows)
+
+        let label = UILabel()
+        label.text = title
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.textColor = Theme.textTertiary
+
+        let section = UIStackView(arrangedSubviews: [label, card])
+        section.axis = .vertical
+        section.spacing = 8
+        stack.addArrangedSubview(section)
+    }
+
+    private func makeInfoRow(icon: String, title: String, showsDot: Bool) -> RowView {
+        let row = RowView()
+        row.iconImage = UIImage(systemName: icon)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        row.iconTintColor = Theme.textTertiary
+        row.title = title
+        row.showsStatusDot = showsDot
+        return row
+    }
+
+    private func makeSwitchRow(icon: String, title: String, subtitle: String, key: String, onChange: @escaping (Bool) -> Void) -> RowView {
+        let row = RowView()
+        row.iconImage = UIImage(systemName: icon)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        row.iconTintColor = Theme.textTertiary
+        row.title = title
+        row.subtitle = subtitle
+        row.switchKey = key
+        row.switchDefaultOn = false
+        row.switchOnChange = onChange
+        row.showsSwitch = true
+        row.highlightable = true
+        row.configure()
+        return row
+    }
+
+    @objc private func openTest() {
+        let nav = UINavigationController(rootViewController: GamepadTestViewController())
+        nav.overrideUserInterfaceStyle = .dark
+        nav.modalPresentationStyle = .formSheet
+        present(nav, animated: true)
+    }
+
+    private func refresh() {
+        if let gc = inputManager.connectedGamepad {
+            let name = gc.vendorName ?? tr("Подключен", "Connected")
+            if statusRow?.subtitle != name { statusRow?.subtitle = name }
+            statusRow?.statusDotColor = UIColor.systemGreen
+            let motion = inputManager.gamepadHasMotion ? tr("Доступны", "Available") : tr("Недоступны у этого геймпада", "Not available on this gamepad")
+            if motionRow?.subtitle != motion { motionRow?.subtitle = motion }
+        } else {
+            let off = tr("Не подключен", "Not connected")
+            if statusRow?.subtitle != off { statusRow?.subtitle = off }
+            statusRow?.statusDotColor = Theme.textTertiary
+            let dash = tr("Нужен подключённый геймпад", "A connected gamepad is needed")
+            if motionRow?.subtitle != dash { motionRow?.subtitle = dash }
         }
     }
 }

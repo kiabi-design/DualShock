@@ -319,36 +319,59 @@ final class InputManager {
     }
 
     private func processGyroSteering(_ motion: CMDeviceMotion) {
+        if _gyroSteeringTarget == .right {
+            processPhoneAim(motion)
+            return
+        }
+
+        // Left stick (wheel): the stick follows the tilt angle itself
         guard let angle = wheelAngle(from: motion.gravity) else {
             // Flat on a table: behave as centered
             gyroSteeringCurrentAngle = nil
             gyroSteeringCurrentPitch = nil
-            applySteering(x: 0, y: 0, rateMode: _gyroSteeringTarget == .right)
+            applySteering(x: 0, y: 0, rateMode: false)
             return
         }
         let pitch = tiltPitch(from: motion.gravity)
         gyroSteeringCurrentAngle = angle
         gyroSteeringCurrentPitch = pitch
 
-        if _gyroSteeringTarget == .right {
-            // Camera: the stick follows how fast the phone is turned, so the camera moves while the phone moves
-            // and stops the moment the phone stops (a phone held at an angle gives no deflection).
-            let rates = motion.rotationRate
-            let wheelRate = -rates.z                                        // clockwise = positive
-            let tiltRate = (motion.gravity.x < 0 ? 1.0 : -1.0) * rates.y    // top edge away from you = positive
-            gyroRateWheelAvg += (wheelRate - gyroRateWheelAvg) * 0.1
-            gyroRateTiltAvg += (tiltRate - gyroRateTiltAvg) * 0.1
-            let x = normalizedRate(wheelRate - gyroRateBiasWheel)
-            let y = -normalizedRate(tiltRate - gyroRateBiasTilt)
-            applySteering(x: x, y: y, rateMode: true)
-            return
-        }
-
-        // Left stick (wheel): the stick follows the tilt angle itself
         let x = normalizedAxis(wrapped(angle - gyroSteeringZeroRoll))
         // Top edge away from the player = push the stick forward (up = smaller Y on PS4)
         let y = -normalizedAxis(pitch - gyroSteeringZeroPitch)
         applySteering(x: x, y: y, rateMode: false)
+    }
+
+    /// Right stick: real gyro aiming (like a handheld console). Turning the whole phone left/right around the
+    /// vertical axis moves the camera horizontally, tipping it up/down moves it vertically. The stick follows how
+    /// fast the phone moves, so the camera stops the moment the phone stops. It does not matter how the phone is
+    /// held, and rotating it like a steering wheel (around the screen axis) does nothing special.
+    private func processPhoneAim(_ motion: CMDeviceMotion) {
+        let w = motion.rotationRate
+        let g = motion.gravity
+        let len = max(1e-6, (g.x * g.x + g.y * g.y + g.z * g.z).squareRoot())
+        let gx = g.x / len, gy = g.y / len, gz = g.z / len
+
+        // Turning right (clockwise seen from above) = rotation along the gravity direction
+        let turn = w.x * gx + w.y * gy + w.z * gz
+
+        // Left-right axis of the screen in landscape is the device y axis; make it horizontal
+        let side: Double = gx < 0 ? -1 : 1
+        let dot = side * gy
+        var lx = -dot * gx, ly = side - dot * gy, lz = -dot * gz
+        let ll = (lx * lx + ly * ly + lz * lz).squareRoot()
+        var pitchUp = 0.0
+        if ll > 0.2 {
+            lx /= ll; ly /= ll; lz /= ll
+            // Rotation about the screen's right axis tips the top edge toward you; top edge away = stick up
+            pitchUp = -(w.x * lx + w.y * ly + w.z * lz)
+        }
+
+        gyroRateWheelAvg += (turn - gyroRateWheelAvg) * 0.1
+        gyroRateTiltAvg += (pitchUp - gyroRateTiltAvg) * 0.1
+        let x = normalizedRate(turn - gyroRateBiasWheel)
+        let y = -normalizedRate(pitchUp - gyroRateBiasTilt)
+        applySteering(x: x, y: y, rateMode: true)
     }
 
     /// Both axes of the stick, -1...1 each.
