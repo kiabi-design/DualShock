@@ -20,7 +20,6 @@ import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.toMediaType
 import org.webrtc.*
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
@@ -460,7 +459,7 @@ class PS4Client(
         if (t - lastProbe >= 2000) {
             lastProbe = t
             probeSeq++
-            send(jsonRpc(null, "e", listOf(probeSeq, t)), inputChannel)
+            send(jsonRpc(null, "e", listOf(probeSeq, t.toInt())), inputChannel)
         }
         if (t - lastRx > 4000) {
             fail("Связь с PS4 потеряна")
