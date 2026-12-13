@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.control4free.data.webrtc
 
 import android.util.Log
