@@ -54,6 +54,11 @@ final class InputManager {
     private var gyroSteeringZeroPitch: Double = 0      // calibrated forward/back tilt
     private var gyroSteeringLastLY: Double = 128       // smoothed output Y
     private var gyroSteeringCurrentPitch: Double?      // latest forward/back tilt (for calibration)
+    // Right stick (camera) works on how fast the phone moves, not on how far it is tilted
+    private var gyroRateBiasWheel: Double = 0          // calibrated sensor drift
+    private var gyroRateBiasTilt: Double = 0
+    private var gyroRateWheelAvg: Double = 0           // slow average of the raw rates (for calibration)
+    private var gyroRateTiltAvg: Double = 0
 
     // Public getters
     /// Called when gyro steering is switched from the on-screen button.
@@ -144,6 +149,7 @@ final class InputManager {
             onGyroSteeringChange?(false)
             return
         }
+        if target != _gyroSteeringTarget { gyroRateBiasWheel = 0; gyroRateBiasTilt = 0 }
         _gyroSteeringTarget = target
         if _gyroSteeringEnabled {
             saveGyroSteeringSettings()
@@ -198,6 +204,11 @@ final class InputManager {
         // Current hold position becomes the stick center (wheel angle and forward/back tilt)
         if let angle = gyroSteeringCurrentAngle { gyroSteeringZeroRoll = angle }
         if let pitch = gyroSteeringCurrentPitch { gyroSteeringZeroPitch = pitch }
+        // Camera mode: hold the phone still while calibrating and the small constant drift of the sensor is removed
+        if abs(gyroRateWheelAvg) < 0.3 && abs(gyroRateTiltAvg) < 0.3 {
+            gyroRateBiasWheel = gyroRateWheelAvg
+            gyroRateBiasTilt = gyroRateTiltAvg
+        }
         saveGyroSteeringSettings()
     }
 
@@ -221,6 +232,7 @@ final class InputManager {
         motionManager = nil
         gyroSteeringCurrentAngle = nil
         gyroSteeringCurrentPitch = nil
+        gyroRateBiasWheel = 0; gyroRateBiasTilt = 0; gyroRateWheelAvg = 0; gyroRateTiltAvg = 0
         // Reset the left stick to center when disabled
         gyroSteeringLastLX = 128
         gyroSteeringLastLY = 128
@@ -261,30 +273,62 @@ final class InputManager {
         return max(-1.0, min(1.0, signed / fullLock * _gyroSteeringSensitivity))
     }
 
+    /// Rotation speed (rad/s) to stick deflection -1...1. Full deflection at ~2 rad/s (115 deg/s) with sensitivity 1.0;
+    /// the deadzone is a speed threshold here (small movements and sensor noise are ignored).
+    private func normalizedRate(_ rate: Double) -> Double {
+        let magnitude = abs(rate)
+        guard magnitude > _gyroSteeringDeadzone else { return 0 }
+        let fullRate: Double = 2.0
+        let signed = (rate < 0 ? -1.0 : 1.0) * (magnitude - _gyroSteeringDeadzone)
+        return max(-1.0, min(1.0, signed / fullRate * _gyroSteeringSensitivity))
+    }
+
     private func processGyroSteering(_ motion: CMDeviceMotion) {
         guard let angle = wheelAngle(from: motion.gravity) else {
             // Flat on a table: behave as centered
             gyroSteeringCurrentAngle = nil
             gyroSteeringCurrentPitch = nil
-            applySteering(x: 0, y: 0)
+            applySteering(x: 0, y: 0, rateMode: _gyroSteeringTarget == .right)
             return
         }
         let pitch = tiltPitch(from: motion.gravity)
         gyroSteeringCurrentAngle = angle
         gyroSteeringCurrentPitch = pitch
 
+        if _gyroSteeringTarget == .right {
+            // Camera: the stick follows how fast the phone is turned, so the camera moves while the phone moves
+            // and stops the moment the phone stops (a phone held at an angle gives no deflection).
+            let rates = motion.rotationRate
+            let wheelRate = -rates.z                                        // clockwise = positive
+            let tiltRate = (motion.gravity.x < 0 ? 1.0 : -1.0) * rates.y    // top edge away from you = positive
+            gyroRateWheelAvg += (wheelRate - gyroRateWheelAvg) * 0.1
+            gyroRateTiltAvg += (tiltRate - gyroRateTiltAvg) * 0.1
+            let x = normalizedRate(wheelRate - gyroRateBiasWheel)
+            let y = -normalizedRate(tiltRate - gyroRateBiasTilt)
+            applySteering(x: x, y: y, rateMode: true)
+            return
+        }
+
+        // Left stick (wheel): the stick follows the tilt angle itself
         let x = normalizedAxis(wrapped(angle - gyroSteeringZeroRoll))
         // Top edge away from the player = push the stick forward (up = smaller Y on PS4)
         let y = -normalizedAxis(pitch - gyroSteeringZeroPitch)
-        applySteering(x: x, y: y)
+        applySteering(x: x, y: y, rateMode: false)
     }
 
-    /// Both axes of the left stick, -1...1 each; smoothed independently.
-    private func applySteering(x: Double, y: Double) {
+    /// Both axes of the stick, -1...1 each.
+    private func applySteering(x: Double, y: Double, rateMode: Bool) {
         let targetX = min(255, max(1, 128 + x * 127))
         let targetY = min(255, max(1, 128 + y * 127))
-        gyroSteeringLastLX = gyroSteeringLastLX * _gyroSteeringSmoothing + targetX * (1 - _gyroSteeringSmoothing)
-        gyroSteeringLastLY = gyroSteeringLastLY * _gyroSteeringSmoothing + targetY * (1 - _gyroSteeringSmoothing)
+        if rateMode {
+            // No coasting: when the phone stops the stick is centered at once; only light smoothing while moving.
+            let s = _gyroSteeringSmoothing * 0.3
+            gyroSteeringLastLX = x == 0 ? 128 : gyroSteeringLastLX * s + targetX * (1 - s)
+            gyroSteeringLastLY = y == 0 ? 128 : gyroSteeringLastLY * s + targetY * (1 - s)
+        } else {
+            gyroSteeringLastLX = gyroSteeringLastLX * _gyroSteeringSmoothing + targetX * (1 - _gyroSteeringSmoothing)
+            gyroSteeringLastLY = gyroSteeringLastLY * _gyroSteeringSmoothing + targetY * (1 - _gyroSteeringSmoothing)
+        }
         gyroSteeringInput.lx = Int(gyroSteeringLastLX.rounded())
         gyroSteeringInput.ly = Int(gyroSteeringLastLY.rounded())
         mergeAndEmit()

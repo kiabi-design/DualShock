@@ -19,6 +19,17 @@ final class ControllerViewController: UIViewController {
     private let nameLabel = UILabel()
     private let slider = UISlider()
     private let opacitySlider = UISlider()
+    // Gyro quick panel
+    private let gyroPanel = UIView()
+    private let gyroModeControl = UISegmentedControl(items: [tr("Выкл", "Off"), tr("Левый стик", "Left Stick"), tr("Правый стик", "Right Stick")])
+    private let gyroSensSlider = UISlider()
+    private let gyroDeadSlider = UISlider()
+    private let gyroSmoothSlider = UISlider()
+    private let gyroSensValue = UILabel()
+    private let gyroDeadValue = UILabel()
+    private let gyroSmoothValue = UILabel()
+    private let toastLabel = UILabel()
+
     private var barTop: NSLayoutConstraint!
     private var barBottom: NSLayoutConstraint!
 
@@ -67,6 +78,8 @@ final class ControllerViewController: UIViewController {
         ])
 
         buildEditBar()
+        buildGyroPanel()
+        buildToast()
 
         // Touch input goes to InputManager for merging
         pad.onState = { [weak self] state in
@@ -87,6 +100,7 @@ final class ControllerViewController: UIViewController {
         pad.latchedKinds = inputManager.isGyroSteeringEnabled ? [.gyroToggle] : []
         inputManager.onGyroSteeringChange = { [weak self] on in
             self?.pad.latchedKinds = on ? [.gyroToggle] : []
+            self?.syncGyroPanel()
         }
         pad.onLayoutChange = { LayoutStore.save($0) }
         pad.onSelection = { [weak self] kind in self?.selectionChanged(kind) }
@@ -207,10 +221,19 @@ final class ControllerViewController: UIViewController {
         alert.addAction(UIAlertAction(title: tr("Редактировать кнопки", "Edit buttons"), style: .default) { [weak self] _ in
             self?.setEditing(true)
         })
+        alert.addAction(UIAlertAction(title: tr("Гироскоп…", "Gyroscope…"), style: .default) { [weak self] _ in
+            self?.showGyroPanel()
+        })
+        alert.addAction(UIAlertAction(title: tr("Калибровать гироскоп", "Calibrate gyroscope"), style: .default) { [weak self] _ in
+            self?.calibrateGyro()
+        })
         let hapticsTitle = tapHaptics ? tr("Вибро на кнопках: вкл", "Button haptics: on")
                                       : tr("Вибро на кнопках: выкл", "Button haptics: off")
         alert.addAction(UIAlertAction(title: hapticsTitle, style: .default) { [weak self] _ in
             self?.tapHaptics.toggle()
+        })
+        alert.addAction(UIAlertAction(title: tr("Назначение клавиш", "Assigned keys"), style: .default) { [weak self] _ in
+            self?.keymapTapped()
         })
         alert.addAction(UIAlertAction(title: tr("Сменить контроллер", "Change controller"), style: .default) { [weak self] _ in
             guard let self = self else { return }
@@ -222,6 +245,186 @@ final class ControllerViewController: UIViewController {
         })
         alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
         present(alert, animated: true)
+    }
+
+    // MARK: - Gyro quick panel
+
+    private func buildGyroPanel() {
+        gyroPanel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        gyroPanel.layer.cornerRadius = 12
+        gyroPanel.isHidden = true
+        gyroPanel.translatesAutoresizingMaskIntoConstraints = false
+
+        // Row 1: title, mode, calibrate, close
+        let title = UILabel()
+        title.text = tr("Гироскоп", "Gyroscope")
+        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.textColor = .white
+        title.setContentHuggingPriority(.required, for: .horizontal)
+
+        gyroModeControl.selectedSegmentTintColor = Theme.accent
+        gyroModeControl.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .normal)
+        gyroModeControl.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
+        gyroModeControl.addTarget(self, action: #selector(gyroModeChanged), for: .valueChanged)
+
+        func pill(_ title: String, _ action: Selector, accent: Bool = false) -> UIButton {
+            let b = UIButton(type: .system)
+            b.setTitle(title, for: .normal)
+            b.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+            b.setTitleColor(.white, for: .normal)
+            b.backgroundColor = accent ? Theme.accent : UIColor(white: 1, alpha: 0.14)
+            b.layer.cornerRadius = 8
+            b.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+            b.setContentHuggingPriority(.required, for: .horizontal)
+            b.addTarget(self, action: action, for: .touchUpInside)
+            return b
+        }
+        let calibrate = pill(tr("Калибровать", "Calibrate"), #selector(calibrateTapped))
+        let close = pill(tr("Готово", "Done"), #selector(closeGyroPanel), accent: true)
+
+        let top = UIStackView(arrangedSubviews: [title, gyroModeControl, calibrate, close])
+        top.axis = .horizontal
+        top.spacing = 10
+        top.alignment = .center
+
+        // Row 2: sliders
+        func group(_ name: String, _ slider: UISlider, _ value: UILabel, min: Float, max: Float, action: Selector) -> UIStackView {
+            let label = UILabel()
+            label.text = name
+            label.font = .systemFont(ofSize: 12, weight: .medium)
+            label.textColor = UIColor(white: 1, alpha: 0.85)
+            value.font = .systemFont(ofSize: 12, weight: .semibold)
+            value.textColor = .white
+            value.textAlignment = .right
+            let head = UIStackView(arrangedSubviews: [label, value])
+            head.axis = .horizontal
+            slider.minimumValue = min
+            slider.maximumValue = max
+            slider.addTarget(self, action: action, for: .valueChanged)
+            let g = UIStackView(arrangedSubviews: [head, slider])
+            g.axis = .vertical
+            g.spacing = 2
+            return g
+        }
+        let sliders = UIStackView(arrangedSubviews: [
+            group(tr("Чувствительность", "Sensitivity"), gyroSensSlider, gyroSensValue, min: 0.1, max: 3.0, action: #selector(gyroSensChanged)),
+            group(tr("Мёртвая зона", "Deadzone"), gyroDeadSlider, gyroDeadValue, min: 0, max: 0.3, action: #selector(gyroDeadChanged)),
+            group(tr("Сглаживание", "Smoothing"), gyroSmoothSlider, gyroSmoothValue, min: 0, max: 0.99, action: #selector(gyroSmoothChanged)),
+        ])
+        sliders.axis = .horizontal
+        sliders.spacing = 16
+        sliders.distribution = .fillEqually
+
+        let column = UIStackView(arrangedSubviews: [top, sliders])
+        column.axis = .vertical
+        column.spacing = 8
+        column.translatesAutoresizingMaskIntoConstraints = false
+        gyroPanel.addSubview(column)
+        view.addSubview(gyroPanel)
+
+        let guide = view.safeAreaLayoutGuide
+        let width = gyroPanel.widthAnchor.constraint(equalToConstant: 640)
+        width.priority = UILayoutPriority(750)
+        NSLayoutConstraint.activate([
+            gyroPanel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            gyroPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6),
+            gyroPanel.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 8),
+            gyroPanel.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor, constant: -8),
+            width,
+            column.leadingAnchor.constraint(equalTo: gyroPanel.leadingAnchor, constant: 12),
+            column.trailingAnchor.constraint(equalTo: gyroPanel.trailingAnchor, constant: -12),
+            column.topAnchor.constraint(equalTo: gyroPanel.topAnchor, constant: 10),
+            column.bottomAnchor.constraint(equalTo: gyroPanel.bottomAnchor, constant: -10),
+        ])
+        syncGyroPanel()
+    }
+
+    /// Loads the current gyro state and values into the panel.
+    private func syncGyroPanel() {
+        gyroModeControl.selectedSegmentIndex = inputManager.isGyroSteeringEnabled ? (inputManager.gyroSteeringTarget == .left ? 1 : 2) : 0
+        gyroSensSlider.value = Float(inputManager.gyroSteeringSensitivity)
+        gyroDeadSlider.value = Float(inputManager.gyroSteeringDeadzone)
+        gyroSmoothSlider.value = Float(inputManager.gyroSteeringSmoothing)
+        updateGyroValueLabels()
+    }
+
+    private func updateGyroValueLabels() {
+        gyroSensValue.text = String(format: "%.1fx", Double(gyroSensSlider.value))
+        gyroDeadValue.text = String(format: "%.0f°", Double(gyroDeadSlider.value) * 180 / Double.pi)
+        gyroSmoothValue.text = String(format: "%.0f%%", Double(gyroSmoothSlider.value) * 100)
+    }
+
+    private func showGyroPanel() {
+        syncGyroPanel()
+        gyroPanel.isHidden = false
+        view.bringSubviewToFront(gyroPanel)
+    }
+
+    @objc private func closeGyroPanel() { gyroPanel.isHidden = true }
+
+    @objc private func gyroModeChanged() {
+        switch gyroModeControl.selectedSegmentIndex {
+        case 1: inputManager.setGyroSteering(target: .left)
+        case 2: inputManager.setGyroSteering(target: .right)
+        default: inputManager.setGyroSteering(target: nil)
+        }
+    }
+
+    @objc private func gyroSensChanged() {
+        let v = (gyroSensSlider.value * 10).rounded() / 10
+        inputManager.setGyroSteeringSensitivity(Double(v))
+        updateGyroValueLabels()
+    }
+
+    @objc private func gyroDeadChanged() {
+        let v = (gyroDeadSlider.value * 100).rounded() / 100
+        inputManager.setGyroSteeringDeadzone(Double(v))
+        updateGyroValueLabels()
+    }
+
+    @objc private func gyroSmoothChanged() {
+        let v = (gyroSmoothSlider.value * 100).rounded() / 100
+        inputManager.setGyroSteeringSmoothing(Double(v))
+        updateGyroValueLabels()
+    }
+
+    @objc private func calibrateTapped() { calibrateGyro() }
+
+    private func calibrateGyro() {
+        inputManager.calibrateGyroSteeringZero()
+        haptics.tick()
+        showToast(tr("Гироскоп откалиброван", "Gyroscope calibrated"))
+    }
+
+    // MARK: - Toast
+
+    private func buildToast() {
+        toastLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        toastLabel.textColor = .white
+        toastLabel.textAlignment = .center
+        toastLabel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        toastLabel.layer.cornerRadius = 14
+        toastLabel.clipsToBounds = true
+        toastLabel.alpha = 0
+        toastLabel.isUserInteractionEnabled = false
+        toastLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(toastLabel)
+        NSLayoutConstraint.activate([
+            toastLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            toastLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 36),
+            toastLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
+        ])
+    }
+
+    private func showToast(_ text: String) {
+        toastLabel.layer.removeAllAnimations()
+        toastLabel.text = "   \(text)   "
+        toastLabel.alpha = 0
+        view.bringSubviewToFront(toastLabel)
+        UIView.animate(withDuration: 0.15, animations: { self.toastLabel.alpha = 1 }) { finished in
+            guard finished else { return }
+            UIView.animate(withDuration: 0.25, delay: 1.4, options: [], animations: { self.toastLabel.alpha = 0 })
+        }
     }
 
     // MARK: - Edit mode
@@ -314,6 +517,7 @@ final class ControllerViewController: UIViewController {
 
     private func setEditing(_ on: Bool) {
         pad.isEditing = on
+        if on { gyroPanel.isHidden = true }
         editBar.isHidden = !on
         menuButton.isHidden = on
         if on { view.bringSubviewToFront(editBar) }
