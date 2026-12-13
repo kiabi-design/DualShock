@@ -384,6 +384,16 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
     }
 
     private func buildControlsSections() {
+        addSection(tr("Камера", "Camera"), rows: [
+            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия камеры по вертикали", "Invert camera vertically"), subtitle: tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"), key: "cameraInvertY", defaultOn: false, onChange: { [weak self] isOn in
+                guard let self = self else { return }
+                self.inputManager.setCameraInvert(x: self.inputManager.cameraInvertX, y: isOn)
+            }),
+            makeSwitchRow(icon: "arrow.left.and.right", title: tr("Инверсия камеры по горизонтали", "Invert camera horizontally"), subtitle: tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"), key: "cameraInvertX", defaultOn: false, onChange: { [weak self] isOn in
+                guard let self = self else { return }
+                self.inputManager.setCameraInvert(x: isOn, y: self.inputManager.cameraInvertY)
+            }),
+        ])
         addSection(tr("Экранный геймпад", "On-screen gamepad"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
         ])
@@ -422,6 +432,12 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
             makeDeviceRow(icon: "gamecontroller.fill", title: tr("Геймпад", "Gamepad"), subtitle: tr("Не подключен", "Not connected"), tag: 1, hasChevron: true, action: #selector(openGamepadSettings)),
             makeDeviceRow(icon: "keyboard.fill", title: tr("Клавиатура", "Keyboard"), subtitle: tr("Не подключена", "Not connected"), tag: 2, hasChevron: true, action: #selector(openKeyboardSettings)),
             makeDeviceRow(icon: "cursorarrow.click", title: tr("Мышь", "Mouse"), subtitle: tr("Не подключена", "Not connected"), tag: 3, hasChevron: true, valueBadge: mouseModeText(), action: #selector(cycleMouseMode)),
+        ])
+        addSection(tr("Клавиатура", "Keyboard"), rows: [
+            makeSwitchRow(icon: "keyboard", title: tr("WASD → левый стик", "WASD → Left Stick"), subtitle: tr("Выкл: WASD работает как крестовина", "Off: WASD works as the D-pad"), key: "keyboardWASDStick", defaultOn: true, onChange: { [weak self] isOn in
+                self?.inputManager.setKeyboardWASDStick(isOn)
+            }),
+            makeRow(icon: "list.bullet", title: tr("Назначенные клавиши", "Assigned Keys"), subtitle: tr("Стандартная раскладка как в GTA V на ПК", "Default layout like GTA V on PC"), hasChevron: true, action: #selector(openKeyboardSettings)),
         ])
         addSection(tr("Проверка", "Check"), rows: [
             makeRow(icon: "slider.horizontal.3", title: tr("Тест ввода / Оборудования", "Input / Hardware Test"), subtitle: nil, hasChevron: true, action: #selector(openInputTest)),
@@ -725,6 +741,8 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
             LayoutStore.save(LayoutStore.defaults())
             InputManager.shared.setupDefaultKeyMapping()
             InputManager.shared.resetGyroSteeringSettings()
+            InputManager.shared.setCameraInvert(x: false, y: false)
+            InputManager.shared.setKeyboardWASDStick(true)
             UserDefaults.standard.set(true, forKey: "tapHaptics")
             // Rebuild so every switch and slider shows the restored values.
             self?.rebuildAllPages()
@@ -811,7 +829,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
 
     private func mouseModeText() -> String {
         let mode = InputManager.MouseMode(rawValue: UserDefaults.standard.string(forKey: "mouseMode") ?? "shooter") ?? .shooter
-        return mode == .shooter ? tr("Режим: Шутер (R2/L2)", "Mode: Shooter (R2/L2)") : tr("Режим: Гонки (L2/R2 на клавиатуре)", "Mode: Racing (L2/R2 on keyboard)")
+        return mode == .shooter ? tr("Режим: Шутер", "Mode: Shooter") : tr("Режим: Гонки (W газ, S тормоз)", "Mode: Racing (W gas, S brake)")
     }
 
     // MARK: - Status Updates

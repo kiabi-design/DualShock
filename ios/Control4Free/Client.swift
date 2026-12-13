@@ -70,6 +70,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
 
     // Input state
     private var desired = PadState()
+    private var resends = 0
     private var dirty = false
     private var inputSeq = 0
     private var history: [(seq: Int, buttons: Int)] = []
@@ -167,10 +168,15 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
 
     /// Latest controller state from the screen. Button changes go out immediately, analog changes at up to ~120 Hz.
     func setInput(_ state: PadState) {
-        let buttonsChanged = state.buttons != desired.buttons
+        let buttonsChanged = state.buttons != desired.buttons || state.l2 != desired.l2 || state.r2 != desired.r2
         desired = state
         dirty = true
-        if buttonsChanged { flush() }
+        if buttonsChanged {
+            flush()
+            // The input channel is unreliable: a lost "pressed" or "released" packet would leave a button stuck
+            // (one tap = many shots, R2 only working after another button). So the new state is repeated a few times.
+            resends = 4
+        }
     }
 
     // MARK: - Connection
@@ -449,9 +455,12 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         let t = now
         if dirty {
             flush()
+        } else if resends > 0 && wantedPad != nil {
+            flush()
         } else if wantedPad != nil && t - lastSend >= 1.0 {
             flush()
         }
+        if resends > 0 { resends -= 1 }
         if t - lastProbe >= 2.0 {
             lastProbe = t
             probeSeq += 1

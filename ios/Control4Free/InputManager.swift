@@ -68,6 +68,23 @@ final class InputManager {
     private var gamepadGyroLastX: Double = 128
     private var gamepadGyroLastY: Double = 128
 
+    // Camera inversion: applies to everything that moves the right stick (gyro, mouse, sticks)
+    private var _cameraInvertX = false
+    private var _cameraInvertY = false
+
+    // Keyboard: WASD as the left stick, GTA-style vehicle mode
+    private var _keyboardWASDStick = true
+    private var kbDir = (up: false, down: false, left: false, right: false)
+    private var mappedL2: Int = 0
+    private var mappedR2: Int = 0
+    private var pressedKinds: [String: Kind] = [:]
+
+    // Mouse look: accumulated movement is turned into stick deflection 60 times a second
+    private var mouseAccumX = 0.0
+    private var mouseAccumY = 0.0
+    private var mouseTimer: Timer?
+    private var scrollClearWork: DispatchWorkItem?
+
     // Public getters
     /// Called when gyro steering is switched from the on-screen button.
     /// Which stick the gyro drives (both axes). Only one stick at a time, so there are never conflicts.
@@ -77,6 +94,9 @@ final class InputManager {
     var isGyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringTarget: GyroTarget { _gyroSteeringTarget }
     var gyroSteeringEnabled: Bool { _gyroSteeringEnabled }
+    var cameraInvertX: Bool { _cameraInvertX }
+    var cameraInvertY: Bool { _cameraInvertY }
+    var keyboardWASDStick: Bool { _keyboardWASDStick }
     var gamepadGyroEnabled: Bool { _gamepadGyroEnabled }
     var gamepadGyroInvertX: Bool { _gamepadGyroInvertX }
     var gamepadGyroInvertY: Bool { _gamepadGyroInvertY }
@@ -114,8 +134,42 @@ final class InputManager {
         setupKeyboardObservers()
         setupMouseObservers()
         loadGyroSteeringSettings()
+        loadExtraSettings()
         loadKeyMapping()
         if keyMapping.isEmpty { setupDefaultKeyMapping() }
+    }
+
+    private func loadExtraSettings() {
+        let defaults = UserDefaults.standard
+        _cameraInvertX = defaults.bool(forKey: "cameraInvertX")
+        _cameraInvertY = defaults.bool(forKey: "cameraInvertY")
+        _keyboardWASDStick = defaults.object(forKey: "keyboardWASDStick") != nil ? defaults.bool(forKey: "keyboardWASDStick") : true
+    }
+
+    /// Global camera inversion for every camera source (gyro, gamepad gyro, mouse, sticks).
+    func setCameraInvert(x: Bool, y: Bool) {
+        _cameraInvertX = x
+        _cameraInvertY = y
+        UserDefaults.standard.set(x, forKey: "cameraInvertX")
+        UserDefaults.standard.set(y, forKey: "cameraInvertY")
+        mergeAndEmit()
+    }
+
+    /// WASD = left stick (default) or WASD = D-pad.
+    func setKeyboardWASDStick(_ on: Bool) {
+        _keyboardWASDStick = on
+        UserDefaults.standard.set(on, forKey: "keyboardWASDStick")
+        kbDir = (false, false, false, false)
+        applyWASDMapping()
+        saveKeyMapping()
+        updateKeyboardMovement()
+    }
+
+    private func applyWASDMapping() {
+        let dpad: [(String, Kind)] = [("KeyW", .up), ("KeyA", .left), ("KeyS", .down), ("KeyD", .right)]
+        for (code, kind) in dpad {
+            if _keyboardWASDStick { keyMapping.removeValue(forKey: code) } else { keyMapping[code] = kind }
+        }
     }
 
     // MARK: - Gyro Steering
@@ -712,6 +766,7 @@ final class InputManager {
         mouse.mouseInput?.scroll.valueChangedHandler = { [weak self] _, xValue, yValue in
             self?.processMouseScroll(xValue: Double(xValue), yValue: Double(yValue))
         }
+        startMouseTimer()
     }
 
     private func clearMouseInputs(_ mouse: GCMouse) {
@@ -720,77 +775,155 @@ final class InputManager {
         mouse.mouseInput?.rightButton?.valueChangedHandler = nil
         mouse.mouseInput?.middleButton?.valueChangedHandler = nil
         mouse.mouseInput?.scroll.valueChangedHandler = nil
+        stopMouseTimer()
         mouseInput = PadState()
         mergeAndEmit()
     }
 
+    /// Mouse movement is collected and turned into stick deflection every 1/60 s. When the mouse stops the
+    /// stick returns to the center right away (before, the last movement stayed on the stick).
     private func processMouseMove(deltaX: Double, deltaY: Double) {
-        // Accumulate mouse movement for right stick
-        // Scale factor to make it feel right (adjust as needed)
-        let scale: Double = 0.015
-        let dx = Int(deltaX * scale * 127)
-        let dy = Int(deltaY * scale * 127)
+        mouseAccumX += deltaX
+        mouseAccumY += deltaY
+    }
 
-        // Clamp to -127..127 range around center 128
-        mouseInput.rx = clamp255(128 + dx)
-        mouseInput.ry = clamp255(128 + dy)
+    private func startMouseTimer() {
+        guard mouseTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.mouseTick() }
+        RunLoop.main.add(timer, forMode: .common)
+        mouseTimer = timer
+    }
 
-        // In racing mode, also apply to left stick Y for steering? No, just right stick.
-        // For shooter mode, right stick = aim
-        mergeAndEmit()
+    private func stopMouseTimer() {
+        mouseTimer?.invalidate()
+        mouseTimer = nil
+        mouseAccumX = 0
+        mouseAccumY = 0
+    }
+
+    private func mouseTick() {
+        let scale: Double = 0.015 * 127
+        func axis(_ delta: Double) -> Int {
+            guard abs(delta) > 0.01 else { return 128 }
+            // Start above the usual in-game stick deadzone so slow movements are not swallowed
+            let magnitude = min(127.0, 14.0 + abs(delta) * scale)
+            return Int((128.0 + (delta < 0 ? -magnitude : magnitude)).rounded())
+        }
+        let rx = clamp255(axis(mouseAccumX))
+        let ry = clamp255(axis(mouseAccumY))
+        mouseAccumX = 0
+        mouseAccumY = 0
+        if rx != mouseInput.rx || ry != mouseInput.ry {
+            mouseInput.rx = rx
+            mouseInput.ry = ry
+            mergeAndEmit()
+        }
     }
 
     // Use string-based button identifier since GCMouseButton doesn't exist
     private enum MouseButton { case left, right, middle }
 
+    /// Same in every mode: left = R2 (fire / gas), right = L2 (aim / brake), middle = touchpad.
     private func processMouseButton(_ button: MouseButton, pressed: Bool) {
-        switch (mouseMode, button) {
-        case (.shooter, .left):
-            // Left click = R2 (shoot)
+        switch button {
+        case .left:
             if pressed { mouseInput.buttons |= Kind.r2.bit; mouseInput.r2 = 255 }
             else { mouseInput.buttons &= ~Kind.r2.bit; mouseInput.r2 = 0 }
-        case (.shooter, .right):
-            // Right click = L2 (aim/ADS)
+        case .right:
             if pressed { mouseInput.buttons |= Kind.l2.bit; mouseInput.l2 = 255 }
             else { mouseInput.buttons &= ~Kind.l2.bit; mouseInput.l2 = 0 }
-        case (.shooter, .middle):
-            // Middle click = optional (e.g., touchpad/click)
+        case .middle:
             if pressed { mouseInput.buttons |= Kind.touchpad.bit }
             else { mouseInput.buttons &= ~Kind.touchpad.bit }
-        case (.racing, _):
-            // In racing mode, mouse buttons don't control L2/R2 (those are on keyboard)
-            break
         }
         mergeAndEmit()
     }
 
     private func processMouseScroll(xValue: Double, yValue: Double) {
-        // Scroll wheel for weapon switching or other actions
-        if yValue > 0 { mouseInput.buttons |= Kind.r1.bit }
-        else if yValue < 0 { mouseInput.buttons |= Kind.l1.bit }
-        // Note: this is momentary, would need a timer to clear
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.mouseInput.buttons &= ~(Kind.r1.bit | Kind.l1.bit)
+        // Wheel notch = a short R1 / L1 pulse. Zero values are the wheel settling, not a new notch.
+        guard yValue != 0 else { return }
+        let both = Kind.r1.bit | Kind.l1.bit
+        mouseInput.buttons &= ~both
+        mouseInput.buttons |= yValue > 0 ? Kind.r1.bit : Kind.l1.bit
+        scrollClearWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.mouseInput.buttons &= ~both
             self?.mergeAndEmit()
         }
+        scrollClearWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
         mergeAndEmit()
+    }
+
+    private func movementDirection(_ code: String) -> Int? {
+        switch code {
+        case "KeyW": return 0
+        case "KeyS": return 1
+        case "KeyA": return 2
+        case "KeyD": return 3
+        default: return nil
+        }
     }
 
     private func processKey(_ keyCode: GCKeyCode, pressed: Bool) {
         let codeStr = keyCodeString(keyCode)
-        guard let kind = keyMapping[codeStr] else { return }
 
-        if pressed {
-            keyboardInput.buttons |= kind.bit
-            // Analog triggers for L2/R2 if mapped
-            if kind == .l2 { keyboardInput.l2 = 255 }
-            if kind == .r2 { keyboardInput.r2 = 255 }
-        } else {
-            keyboardInput.buttons &= ~kind.bit
-            if kind == .l2 { keyboardInput.l2 = 0 }
-            if kind == .r2 { keyboardInput.r2 = 0 }
+        // W A S D = left stick (movement), unless switched to D-pad in settings
+        if _keyboardWASDStick, let direction = movementDirection(codeStr) {
+            switch direction {
+            case 0: kbDir.up = pressed
+            case 1: kbDir.down = pressed
+            case 2: kbDir.left = pressed
+            default: kbDir.right = pressed
+            }
+            updateKeyboardMovement()
+            return
         }
+
+        var kind: Kind
+        if pressed {
+            guard let mapped = keyMapping[codeStr] else { return }
+            kind = mapped
+            // Vehicle ("Racing") mode: Space is the handbrake (R1) instead of the jump
+            if mouseMode == .racing && codeStr == "Space" && kind == .square { kind = .r1 }
+            pressedKinds[codeStr] = kind
+        } else {
+            // Release exactly what this key pressed, even if the mode changed meanwhile
+            guard let held = pressedKinds.removeValue(forKey: codeStr) ?? keyMapping[codeStr] else { return }
+            kind = held
+        }
+
+        if pressed { keyboardInput.buttons |= kind.bit } else { keyboardInput.buttons &= ~kind.bit }
+        if kind == .l2 { mappedL2 = pressed ? 255 : 0 }
+        if kind == .r2 { mappedR2 = pressed ? 255 : 0 }
+        updateKeyboardTriggers()
         mergeAndEmit()
+    }
+
+    /// Left stick from W A S D. In vehicle mode only A/D steer; W is the gas (R2) and S the brake (L2).
+    private func updateKeyboardMovement() {
+        var x = (kbDir.right ? 1.0 : 0.0) - (kbDir.left ? 1.0 : 0.0)
+        var y = (kbDir.down ? 1.0 : 0.0) - (kbDir.up ? 1.0 : 0.0)
+        if mouseMode == .racing {
+            y = 0
+        } else if x != 0 && y != 0 {
+            x *= 0.7071
+            y *= 0.7071
+        }
+        keyboardInput.lx = Int((128 + x * 127).rounded())
+        keyboardInput.ly = Int((128 + y * 127).rounded())
+        updateKeyboardTriggers()
+        mergeAndEmit()
+    }
+
+    private func updateKeyboardTriggers() {
+        let racing = mouseMode == .racing
+        let r2 = max(mappedR2, (racing && kbDir.up) ? 255 : 0)
+        let l2 = max(mappedL2, (racing && kbDir.down) ? 255 : 0)
+        keyboardInput.r2 = r2
+        keyboardInput.l2 = l2
+        if r2 > 0 { keyboardInput.buttons |= Kind.r2.bit } else { keyboardInput.buttons &= ~Kind.r2.bit }
+        if l2 > 0 { keyboardInput.buttons |= Kind.l2.bit } else { keyboardInput.buttons &= ~Kind.l2.bit }
     }
 
     /// Convert GCKeyCode (USB HID usage code) to string identifier matching our mapping
@@ -832,10 +965,10 @@ final class InputManager {
         case 0x21: return "Digit4"
         case 0x22: return "Digit5"
         case 0x23: return "Digit6"
-        case 0x24: return "Digit6"
-        case 0x25: return "Digit7"
-        case 0x26: return "Digit8"
-        case 0x27: return "Digit9"
+        case 0x24: return "Digit7"
+        case 0x25: return "Digit8"
+        case 0x26: return "Digit9"
+        case 0x27: return "Digit0"
         case 0x28: return "Enter"
         // Special
         case 0x2A: return "Backspace"
@@ -889,7 +1022,7 @@ final class InputManager {
     // MARK: - Key Mapping
 
     private func loadKeyMapping() {
-        let key = "keyMapping.v1"
+        let key = "keyMapping.v2"
         if let data = UserDefaults.standard.data(forKey: key),
            let saved = try? JSONDecoder().decode([String: String].self, from: data) {
             for (keyCode, kindStr) in saved {
@@ -901,7 +1034,7 @@ final class InputManager {
     }
 
     func saveKeyMapping() {
-        let key = "keyMapping.v1"
+        let key = "keyMapping.v2"
         var raw: [String: String] = [:]
         for (keyCode, kind) in keyMapping {
             raw[keyCode] = kind.rawValue
@@ -922,47 +1055,39 @@ final class InputManager {
 
     func getKeyMapping() -> [String: Kind] { keyMapping }
 
+    /// Default layout = GTA V on PC, translated to the PS4 button that does the same thing in the game.
+    /// W A S D (left stick), mouse (right stick, R2 fire, L2 aim) are handled separately.
     func setupDefaultKeyMapping() {
         let defaults: [(String, Kind)] = [
-            // Movement - WASD + Arrows both map to left stick / D-pad
-            ("KeyW", .up),
-            ("KeyA", .left),
-            ("KeyS", .down),
-            ("KeyD", .right),
-            ("ArrowUp", .up),
-            ("ArrowLeft", .left),
+            ("Space", .square),        // Jump / dodge   (vehicle mode: handbrake = R1)
+            ("ShiftLeft", .cross),     // Sprint
+            ("KeyF", .triangle),       // Enter / exit vehicle
+            ("KeyR", .circle),         // Reload / melee
+            ("KeyQ", .r1),             // Take cover
+            ("ControlLeft", .l3),      // Stealth mode
+            ("KeyE", .l3),             // Horn (vehicle)
+            ("KeyC", .r3),             // Look behind
+            ("Tab", .l1),              // Weapon wheel
+            ("KeyH", .right),          // Headlights / next weapon
+            ("ArrowUp", .up),          // Phone
             ("ArrowDown", .down),
+            ("ArrowLeft", .left),
             ("ArrowRight", .right),
-
-            // Face buttons
-            ("Space", .cross),
-            ("KeyQ", .triangle),
-            ("KeyE", .circle),
-            ("KeyR", .square),
-
-            // Triggers / Shoulders
-            ("ShiftLeft", .l1),
-            ("ShiftRight", .r1),
-            ("ControlLeft", .l2),
-            ("ControlRight", .r2),
-
-            // Menu buttons
-            ("Enter", .options),
-            ("Escape", .share),
-            ("Tab", .ps),
-
-            // Touchpad
-            ("KeyF", .touchpad),
-
-            // Pad selection (in pad select screen)
-            ("Digit1", .up),    // Reused - actual pad selection handled in PadSelectViewController
-            ("Digit2", .up),
-            ("Digit3", .up),
-            ("Digit4", .up),
+            ("AltLeft", .down),        // Character switch
+            ("KeyV", .touchpad),       // Camera view
+            ("KeyM", .touchpad),       // Interaction menu
+            ("KeyP", .options),        // Pause
+            ("Escape", .options),
+            ("Enter", .cross),         // Menus: accept
+            ("Backspace", .circle),    // Menus: back
+            ("F12", .share),
+            ("F1", .ps),
         ]
+        keyMapping.removeAll()
         for (code, kind) in defaults {
             keyMapping[code] = kind
         }
+        applyWASDMapping()
         saveKeyMapping()
     }
 
@@ -994,8 +1119,12 @@ final class InputManager {
         merged.l2 = max(merged.l2, gamepadInput.l2)
         merged.r2 = max(merged.r2, gamepadInput.r2)
 
-        // Merge keyboard: OR buttons
+        // Merge keyboard: OR buttons, W A S D as the left stick
         merged.buttons |= keyboardInput.buttons
+        if keyboardInput.lx != 128 || keyboardInput.ly != 128 {
+            merged.lx = keyboardInput.lx
+            merged.ly = keyboardInput.ly
+        }
         merged.l2 = max(merged.l2, keyboardInput.l2)
         merged.r2 = max(merged.r2, keyboardInput.r2)
 
@@ -1027,6 +1156,7 @@ final class InputManager {
             case .left:
                 let inUse = gamepadInput.lx != 128 || gamepadInput.ly != 128
                     || touchInput.lx != 128 || touchInput.ly != 128
+                    || keyboardInput.lx != 128 || keyboardInput.ly != 128
                 if !inUse {
                     merged.lx = gyroSteeringInput.lx
                     merged.ly = gyroSteeringInput.ly
@@ -1047,6 +1177,10 @@ final class InputManager {
         // The GYRO on-screen button only toggles gyro locally. It is not a PS4 button, and sending its
         // custom bit made the PS4 side answer with an error notice.
         merged.buttons &= ~Kind.gyroToggle.bit
+
+        // Global camera inversion for everything that drives the right stick
+        if _cameraInvertX { merged.rx = min(255, max(0, 256 - merged.rx)) }
+        if _cameraInvertY { merged.ry = min(255, max(0, 256 - merged.ry)) }
 
         onMergedInput?(merged)
     }
