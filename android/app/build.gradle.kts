@@ -39,12 +39,11 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        freeCompilerArgs += listOf("-Xlint:-deprecation")
     }
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
         kotlinOptions {
-            freeCompilerArgs += listOf("-Xlint:-deprecation")
+            // No -Xlint:-deprecation - handled by @Suppress in Kotlin and Java helper
         }
     }
 

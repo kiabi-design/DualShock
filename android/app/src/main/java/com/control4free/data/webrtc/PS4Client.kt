@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION")
-
 package com.control4free.data.webrtc
 
 import android.util.Log
@@ -27,15 +25,13 @@ import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 
-// Helper to create MediaType - deprecation suppressed at file level
-private fun createSdpMediaType(): MediaType = MediaType.parse("application/sdp")!!
-private val SDP_MEDIA_TYPE = createSdpMediaType()
+// Use Java helper to avoid Kotlin deprecation error on MediaType.parse()
+private val SDP_MEDIA_TYPE = MediaTypeHelper.createSdpMediaType()
 
 /**
  * Android implementation of PS4 WebRTC client using Stream WebRTC.
  * Mirrors the iOS PS4Client.swift logic exactly.
  */
-@Suppress("DEPRECATION")
 class PS4Client(
     private val factory: PeerConnectionFactory,
     private val json: Json = Json { ignoreUnknownKeys = true }
