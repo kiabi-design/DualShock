@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION")
-
 package com.control4free.data.webrtc
 
 import android.util.Log
@@ -294,10 +292,9 @@ class PS4Client(
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val mediaType = MediaType.Companion.get("application/sdp")
+        val mediaType = MediaType.parse("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val requestBody = RequestBody.create(mediaType, offer)
