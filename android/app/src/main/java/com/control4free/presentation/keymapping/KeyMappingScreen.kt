@@ -21,13 +21,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.koin.androidx.compose.viewModel
+import io.insert.koin.androidx.compose.koinViewModel
 import com.control4free.domain.model.Kind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KeyMappingScreen(
-    viewModel: KeyMappingViewModel = viewModel(),
+    viewModel: KeyMappingViewModel = koinViewModel(),
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

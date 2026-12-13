@@ -13,7 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
-import org.koin.androidx.compose.viewModel
+import io.insert.koin.androidx.compose.koinViewModel
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.control4free.common.di.startKoin
@@ -61,7 +61,7 @@ fun AppNavHost() {
     androidx.navigation.compose.NavHost(navController, startDestination = Screen.Connect.route) {
         composable(Screen.Connect.route) {
             ConnectScreen(
-                viewModel = viewModel(),
+                viewModel = koinViewModel(),
                 onNavigateToController = { currentScreen = Screen.Controller; navController.navigate(Screen.Controller.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                 onNavigateToPreview = { /* GamepadPreviewScreen */ }
@@ -69,27 +69,27 @@ fun AppNavHost() {
         }
         composable(Screen.PadSelect.route) {
             PadSelectScreen(
-                viewModel = viewModel(),
+                viewModel = koinViewModel(),
                 onNavigateToController = { currentScreen = Screen.Controller; navController.navigate(Screen.Controller.route) },
                 onNavigateToConnect = { currentScreen = Screen.Connect; navController.navigate(Screen.Connect.route) }
             )
         }
         composable(Screen.Controller.route) {
             ControllerScreen(
-                viewModel = viewModel(),
+                viewModel = koinViewModel(),
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                 onNavigateToPadSelect = { currentScreen = Screen.PadSelect; navController.navigate(Screen.PadSelect.route) }
             )
         }
         composable(Screen.Settings.route) {
             SettingsScreen(
-                viewModel = viewModel(),
+                viewModel = koinViewModel(),
                 onNavigateBack = { navController.popBackStack() }
             )
         }
         composable(Screen.KeyMapping.route) {
             KeyMappingScreen(
-                viewModel = viewModel(),
+                viewModel = koinViewModel(),
                 onNavigateBack = { navController.popBackStack() }
             )
         }

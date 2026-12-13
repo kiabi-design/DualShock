@@ -5,6 +5,9 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
@@ -23,6 +26,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -31,7 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.koin.androidx.compose.viewModel
+import io.insert.koin.androidx.compose.koinViewModel
 import com.control4free.domain.model.ElementLayout
 import com.control4free.domain.model.Kind
 import com.control4free.domain.model.PadState
@@ -42,7 +46,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ControllerScreen(
-    viewModel: ControllerViewModel = viewModel(),
+    viewModel: ControllerViewModel = koinViewModel(),
     onNavigateToSettings: () -> Unit,
     onNavigateToPadSelect: () -> Unit
 ) {
@@ -51,7 +55,7 @@ fun ControllerScreen(
     val view = LocalView.current
 
     // Track active touches - key = pointer ID, value = TouchState
-    var touchStates by remember { mutableStateOf(mutableMapOf<Int, TouchState>()) }
+    var touchStates by remember { mutableStateOf(mutableMapOf<PointerId, TouchState>()) }
 
     // Screen size for coordinate calculations
     val screenWidth = view.width.toFloat()
@@ -101,7 +105,7 @@ fun ControllerScreen(
                             awaitPointerEventScope {
                                 while (true) {
                                     val change = awaitFirstDown() ?: continue
-                                    val id = change.id
+                                    val id: PointerId = change.id
                                     val pos = change.position
 
                                     // Find which element (if any) is at this position
@@ -441,7 +445,8 @@ fun DrawControl(
         modifier = Modifier
             .fillMaxSize()
             .background(color, RoundedCornerShape(if (isStick) 100.dp else 12.dp))
-            .border(if (isSelected) 3.dp else 0.dp, borderColor, RoundedCornerShape(if (isStick) 100.dp else 12.dp))
+            .border(if (isSelected) 3.dp else 0.dp, borderColor, RoundedCornerShape(if (isStick) 100.dp else 12.dp)),
+        contentAlignment = Alignment.Center
     ) {
         // Draw label for buttons
         if (kind.label.isNotBlank()) {
@@ -449,8 +454,7 @@ fun DrawControl(
                 text = kind.label,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.Center)
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -468,8 +472,8 @@ fun TopMenuBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, start = 16.dp, end = 16.dp)
-            .align(Alignment.TopCenter)
+            .padding(top = 16.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.TopCenter
     ) {
         Text(
             text = "● $statusText ⋯",
@@ -480,8 +484,7 @@ fun TopMenuBar(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.35f), RoundedCornerShape(11.dp))
                 .padding(horizontal = 10.dp, vertical = 3.dp)
-                .fillMaxWidth()
-                .wrapContentSize(Alignment.CenterHorizontally)
+                .wrapContentSize(Alignment.Center)
                 .clickable { onMenuClick() }
         )
     }
@@ -511,9 +514,9 @@ fun EditBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp)
-            .align(Alignment.BottomCenter)
             .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
-            .padding(16.dp)
+            .padding(16.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
