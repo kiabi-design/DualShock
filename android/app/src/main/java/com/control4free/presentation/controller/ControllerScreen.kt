@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitPointerEventScope
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -366,7 +367,7 @@ private fun buildAndEmitPadState(
             Kind.TOUCHPAD -> {
                 val nx = ((track.currentPos.x - b.left) / maxOf(b.width, 1f)).coerceIn(0f, 1f)
                 val ny = ((track.currentPos.y - b.top) / maxOf(b.height, 1f)).coerceIn(0f, 1f)
-                padTouches.add(id.value to (nx to ny))
+                padTouches.add(id.value.toInt() to (nx to ny))
             }
             else -> {
                 pressed.add(kind)
