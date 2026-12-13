@@ -1,10 +1,11 @@
 package com.control4free
 
 import android.app.Application
+import com.control4free.common.di.startKoin
 
 class Control4FreeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        // Koin is initialized in MainActivity.onCreate
+        startKoin(this)
     }
 }

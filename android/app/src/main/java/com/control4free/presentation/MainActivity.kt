@@ -16,7 +16,6 @@ import androidx.lifecycle.lifecycleScope
 import org.koin.androidx.compose.koinViewModel
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.control4free.common.di.startKoin
 import com.control4free.domain.repository.PS4Repository
 import com.control4free.presentation.connect.ConnectScreen
 import com.control4free.presentation.controller.ControllerScreen
@@ -31,7 +30,6 @@ class MainActivity : ComponentActivity() {
     private var navObserverRegistered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        startKoin(this)
         super.onCreate(savedInstanceState)
         setContent { AppNavHost() }
     }

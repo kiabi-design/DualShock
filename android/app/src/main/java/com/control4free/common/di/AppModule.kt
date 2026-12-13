@@ -69,7 +69,6 @@ fun appModule(context: Context): Module = module {
 }
 
 fun startKoin(context: Context) {
-    WebRTCFactory.initialize()
     startKoin {
         modules(appModule(context))
     }
