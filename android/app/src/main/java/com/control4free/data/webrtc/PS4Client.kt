@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.control4free.data.webrtc
 
 import android.util.Log
@@ -25,9 +27,8 @@ import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 
-// Helper to create MediaType without deprecation warnings
-@Suppress("DEPRECATION")
-private fun createSdpMediaType(): MediaType = MediaType.parse("application/sdp")
+// Helper to create MediaType - deprecation suppressed at file level
+private fun createSdpMediaType(): MediaType = MediaType.parse("application/sdp")!!
 private val SDP_MEDIA_TYPE = createSdpMediaType()
 
 /**
