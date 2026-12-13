@@ -35,6 +35,7 @@ private val SDP_MEDIA_TYPE = createSdpMediaType()
  * Android implementation of PS4 WebRTC client using Stream WebRTC.
  * Mirrors the iOS PS4Client.swift logic exactly.
  */
+@Suppress("DEPRECATION")
 class PS4Client(
     private val factory: PeerConnectionFactory,
     private val json: Json = Json { ignoreUnknownKeys = true }
