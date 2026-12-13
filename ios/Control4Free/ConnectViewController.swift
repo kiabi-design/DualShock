@@ -191,7 +191,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
     @objc private func settingsTapped() {
         // Settings has its own top bar with a Back button; wrapping it in a UINavigationController
         // only added an empty system bar on top.
-        app.swap(to: SettingsViewController(app: app))
+        app.swap(to: SettingsViewController.makeHost(app: app))
     }
 
     @objc private func previewTapped() {

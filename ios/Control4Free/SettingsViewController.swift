@@ -1,9 +1,35 @@
 import UIKit
 import GameController
 
-/// Settings: card-based sections with custom controls.
-final class SettingsViewController: UIViewController {
+/// Pages of the settings: a short list of sections on the main page, every section is its own page.
+enum SettingsPage {
+    case root, connection, controls, gyroscope, devices, general
+
+    var title: String {
+        switch self {
+        case .root: return tr("Настройки", "Settings")
+        case .connection: return tr("Подключение", "Connection")
+        case .controls: return tr("Управление", "Controls")
+        case .gyroscope: return tr("Гироскоп", "Gyroscope")
+        case .devices: return tr("Устройства", "Devices")
+        case .general: return tr("Общие", "General")
+        }
+    }
+}
+
+/// Titles of the section pages (used by the main list).
+private enum PageText {
+    static var connection: String { SettingsPage.connection.title }
+    static var controls: String { SettingsPage.controls.title }
+    static var gyroscope: String { SettingsPage.gyroscope.title }
+    static var devices: String { SettingsPage.devices.title }
+    static var general: String { SettingsPage.general.title }
+}
+
+/// Settings: a main list of sections; each section opens as its own page. Swipe from the left edge goes back.
+final class SettingsViewController: UIViewController, UIGestureRecognizerDelegate {
     private unowned let app: AppController
+    private let page: SettingsPage
     private let inputManager = InputManager.shared
 
     // UI
@@ -27,9 +53,19 @@ final class SettingsViewController: UIViewController {
     // RTT from PS4Client
     private var rtt: Int?
 
-    init(app: AppController) {
+    init(app: AppController, page: SettingsPage = .root) {
         self.app = app
+        self.page = page
         super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Settings live inside a navigation controller (its bar is hidden, the pages have their own top bar),
+    /// which gives the swipe-from-the-edge "back" gesture between pages.
+    static func makeHost(app: AppController) -> UIViewController {
+        let nav = UINavigationController(rootViewController: SettingsViewController(app: app))
+        nav.setNavigationBarHidden(true, animated: false)
+        nav.view.backgroundColor = Theme.background
+        return nav
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -45,10 +81,30 @@ final class SettingsViewController: UIViewController {
         buildUI()
         setupClientCallbacks()
         startStatusUpdates()
+        if page == .root {
+            // Main page: swipe from the left edge returns to the connection screen
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped(_:)))
+            edge.edges = .left
+            view.addGestureRecognizer(edge)
+        }
+    }
+
+    @objc private func edgeSwiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        if gesture.state == .ended { backTapped() }
+    }
+
+    // The navigation bar is hidden, so the system swipe-back needs this delegate to stay enabled.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === navigationController?.interactivePopGestureRecognizer {
+            return (navigationController?.viewControllers.count ?? 0) > 1
+        }
+        return true
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        navigationController?.interactivePopGestureRecognizer?.delegate = self
+        setupClientCallbacks()
         refreshDeviceStatus()
         startStatusUpdates()
     }
@@ -106,9 +162,11 @@ final class SettingsViewController: UIViewController {
         buildTopBar()
         contentStack.addArrangedSubview(topBar)
 
-        let connBanner = buildConnectionBanner()
-        contentStack.addArrangedSubview(connBanner)
-        contentStack.setCustomSpacing(8, after: connBanner)
+        if page == .root || page == .connection {
+            let connBanner = buildConnectionBanner()
+            contentStack.addArrangedSubview(connBanner)
+            contentStack.setCustomSpacing(8, after: connBanner)
+        }
 
         buildAllSections()
 
@@ -145,7 +203,7 @@ final class SettingsViewController: UIViewController {
         topBar.translatesAutoresizingMaskIntoConstraints = false
 
         let backBtn = UIButton(type: .system)
-        backBtn.setTitle("‹ " + tr("Назад", "Back"), for: .normal)
+        backBtn.setTitle("‹ " + (page == .root ? tr("Назад", "Back") : SettingsPage.root.title), for: .normal)
         backBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         backBtn.setTitleColor(.white, for: .normal)
         backBtn.backgroundColor = Theme.accent
@@ -155,13 +213,20 @@ final class SettingsViewController: UIViewController {
         backBtn.translatesAutoresizingMaskIntoConstraints = false
 
         let titleLabel = UILabel()
-        titleLabel.text = tr("Настройки", "Settings")
+        titleLabel.text = page.title
         titleLabel.font = .systemFont(ofSize: 17, weight: .bold)
         titleLabel.textColor = Theme.textPrimary
 
-        let infoBtn = makeIconButton(systemName: "info.circle", action: #selector(showInfo))
+        let rightItem: UIView
+        if page == .root {
+            rightItem = makeIconButton(systemName: "info.circle", action: #selector(showInfo))
+        } else {
+            let spacer = UIView()
+            spacer.widthAnchor.constraint(equalToConstant: 32).isActive = true
+            rightItem = spacer
+        }
 
-        let rightStack = UIStackView(arrangedSubviews: [infoBtn])
+        let rightStack = UIStackView(arrangedSubviews: [rightItem])
         rightStack.axis = .horizontal
         rightStack.spacing = 8
         rightStack.alignment = .center
@@ -280,21 +345,56 @@ final class SettingsViewController: UIViewController {
     }
 
     private func buildAllSections() {
-        // Section 1: Devices
-        let devicesCard = makeCard()
-        let devicesSection = SectionCard(card: devicesCard, title: tr("Устройства", "Devices"), rows: [
-            makeDeviceRow(icon: "gamecontroller.fill", title: tr("Геймпад", "Gamepad"), subtitle: tr("Не подключен", "Not connected"), tag: 1, hasChevron: true, action: #selector(openGamepadSettings)),
-            makeDeviceRow(icon: "keyboard.fill", title: tr("Клавиатура", "Keyboard"), subtitle: tr("Не подключена", "Not connected"), tag: 2, hasChevron: true, action: #selector(openKeyboardSettings)),
-            makeDeviceRow(icon: "cursorarrow.click", title: tr("Мышь", "Mouse"), subtitle: tr("Не подключена", "Not connected"), tag: 3, hasChevron: true, valueBadge: mouseModeText(), action: #selector(cycleMouseMode)),
-            makeRow(icon: "slider.horizontal.3", title: tr("Тест ввода / Оборудования", "Input / Hardware Test"), subtitle: nil, hasChevron: true, action: #selector(openInputTest)),
-        ])
-        sectionCards.append(devicesSection)
-        addSectionToStack(devicesSection)
+        switch page {
+        case .root: buildRootSections()
+        case .connection: buildConnectionSections()
+        case .controls: buildControlsSections()
+        case .gyroscope: buildGyroscopeSections()
+        case .devices: buildDevicesSections()
+        case .general: buildGeneralSections()
+        }
+        refreshDeviceStatus()
+        refreshGyroRows()
+    }
 
-        // Section 2: Control & Gyro
-        let controlCard = makeCard()
-        let controlSection = SectionCard(card: controlCard, title: tr("Управление и Гироскоп", "Control & Gyroscope"), rows: [
+    private func addSection(_ title: String, rows: [UIView]) {
+        let section = SectionCard(card: makeCard(), title: title, rows: rows)
+        sectionCards.append(section)
+        addSectionToStack(section)
+    }
+
+    // MARK: Pages
+
+    private func buildRootSections() {
+        addSection(tr("Разделы", "Sections"), rows: [
+            makeCategoryRow(icon: "wifi", title: PageText.connection, subtitle: tr("Автоподключение, сеть, порт", "Auto-connect, network, port"), tag: 20),
+            makeCategoryRow(icon: "square.grid.2x2.fill", title: PageText.controls, subtitle: tr("Вибро, раскладка кнопок", "Haptics, button layout"), tag: 21),
+            makeCategoryRow(icon: "rotate.3d", title: PageText.gyroscope, subtitle: gyroSummary(), tag: 22),
+            makeCategoryRow(icon: "gamecontroller.fill", title: PageText.devices, subtitle: tr("Геймпад, клавиатура, мышь", "Gamepad, keyboard, mouse"), tag: 23),
+            makeCategoryRow(icon: "gearshape.fill", title: PageText.general, subtitle: tr("Язык, логирование, сброс", "Language, logging, reset"), tag: 24),
+        ])
+    }
+
+    private func buildConnectionSections() {
+        addSection(tr("Сеть", "Network"), rows: [
+            makeSwitchRow(icon: "arrow.clockwise.circle", title: tr("Автоподключение", "Auto-connect"), subtitle: tr("Подключаться к последнему IP при запуске", "Connect to last IP on launch"), key: "autoConnect", defaultOn: true),
+            makeBadgeRow(icon: "wifi", title: tr("Локальная сеть", "Local Network"), subtitle: tr("Доступ к устройствам в Wi-Fi", "Access to devices on Wi-Fi"), badgeText: tr("Разрешён", "Allowed"), badgeColor: .systemGreen),
+            makeRow(icon: "cable.connector", title: tr("UDP порт", "UDP Port"), subtitle: "4264 (WebRTC data channel)", valueBadge: "4264"),
+        ])
+    }
+
+    private func buildControlsSections() {
+        addSection(tr("Экранный геймпад", "On-screen gamepad"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
+        ])
+        addSection(tr("Раскладка", "Layout"), rows: [
+            makeRow(icon: "pencil.and.ruler.fill", title: tr("Редактировать раскладку", "Edit Layout"), subtitle: tr("Перетаскивание, размер, прозрачность кнопок", "Drag, resize, button opacity"), hasChevron: true, action: #selector(openLayoutEditor)),
+            makeDestructiveRow(icon: "arrow.counterclockwise", title: tr("Сбросить раскладку", "Reset Layout"), subtitle: tr("По умолчанию", "Default"), action: #selector(confirmResetLayout)),
+        ])
+    }
+
+    private func buildGyroscopeSections() {
+        addSection(tr("Гироскоп телефона", "Phone gyroscope"), rows: [
             makeSelectRow(icon: "rotate.3d", title: tr("Гироскоп", "Gyroscope"),
                           options: [tr("Выкл", "Off"), tr("Левый стик", "Left Stick"), tr("Правый стик", "Right Stick")],
                           selectedIndex: gyroSelectionIndex()) { [weak self] index in
@@ -305,37 +405,32 @@ final class SettingsViewController: UIViewController {
                 }
                 self?.refreshGyroRows()
             },
+            makeRow(icon: "plus.circle", title: tr("Калибровать ноль", "Calibrate Zero"), subtitle: tr("Текущее положение телефона = прямо", "Current phone position = straight"), hasChevron: true, action: #selector(calibrateGyro)),
+        ])
+        addSection(tr("Параметры", "Parameters"), rows: [
             makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, defaultValue: 1.0, format: { String(format: "%.1fx", Double($0)) }, tag: 10),
             makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, defaultValue: 0.05, format: { String(format: "%.0f°", Double($0) * 180 / Double.pi) }, tag: 11),
             makeSliderRow(icon: "waveform", title: tr("Сглаживание", "Smoothing"), key: "gyroSteeringSmoothing", min: 0, max: 0.99, step: 0.01, defaultValue: 0.85, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 12),
-            makeRow(icon: "plus.circle", title: tr("Калибровать ноль", "Calibrate Zero"), subtitle: tr("Текущее положение телефона = прямо", "Current phone position = straight"), hasChevron: true, action: #selector(calibrateGyro)),
         ])
-        sectionCards.append(controlSection)
-        addSectionToStack(controlSection)
-
-        // Section 3: Layout
-        let layoutCard = makeCard()
-        let layoutSection = SectionCard(card: layoutCard, title: tr("Раскладка", "Layout"), rows: [
-            makeRow(icon: "pencil.and.ruler.fill", title: tr("Редактировать раскладку", "Edit Layout"), subtitle: tr("Перетаскивание, размер, прозрачность кнопок", "Drag, resize, button opacity"), hasChevron: true, action: #selector(openLayoutEditor)),
-            makeDestructiveRow(icon: "arrow.counterclockwise", title: tr("Сбросить раскладку", "Reset Layout"), subtitle: tr("По умолчанию", "Default"), action: #selector(confirmResetLayout)),
+        addSection(tr("Геймпад", "Gamepad"), rows: [
+            makeRow(icon: "gamecontroller", title: tr("Гироскоп геймпада", "Gamepad Gyroscope"), subtitle: tr("Устройства → Геймпад", "Devices → Gamepad"), hasChevron: true, action: #selector(openGamepadSettings)),
         ])
-        sectionCards.append(layoutSection)
-        addSectionToStack(layoutSection)
+    }
 
-        // Section 4: Network
-        let networkCard = makeCard()
-        let networkSection = SectionCard(card: networkCard, title: tr("Сеть", "Network"), rows: [
-            makeSwitchRow(icon: "arrow.clockwise.circle", title: tr("Автоподключение", "Auto-connect"), subtitle: tr("Подключаться к последнему IP при запуске", "Connect to last IP on launch"), key: "autoConnect", defaultOn: true),
-            makeBadgeRow(icon: "wifi", title: tr("Локальная сеть", "Local Network"), subtitle: tr("Доступ к устройствам в Wi-Fi", "Access to devices on Wi-Fi"), badgeText: tr("Разрешён", "Allowed"), badgeColor: .systemGreen),
-            makeRow(icon: "cable.connector", title: tr("UDP порт", "UDP Port"), subtitle: "4264 (WebRTC data channel)", valueBadge: "4264"),
+    private func buildDevicesSections() {
+        addSection(tr("Устройства ввода", "Input devices"), rows: [
+            makeDeviceRow(icon: "gamecontroller.fill", title: tr("Геймпад", "Gamepad"), subtitle: tr("Не подключен", "Not connected"), tag: 1, hasChevron: true, action: #selector(openGamepadSettings)),
+            makeDeviceRow(icon: "keyboard.fill", title: tr("Клавиатура", "Keyboard"), subtitle: tr("Не подключена", "Not connected"), tag: 2, hasChevron: true, action: #selector(openKeyboardSettings)),
+            makeDeviceRow(icon: "cursorarrow.click", title: tr("Мышь", "Mouse"), subtitle: tr("Не подключена", "Not connected"), tag: 3, hasChevron: true, valueBadge: mouseModeText(), action: #selector(cycleMouseMode)),
         ])
-        sectionCards.append(networkSection)
-        addSectionToStack(networkSection)
+        addSection(tr("Проверка", "Check"), rows: [
+            makeRow(icon: "slider.horizontal.3", title: tr("Тест ввода / Оборудования", "Input / Hardware Test"), subtitle: nil, hasChevron: true, action: #selector(openInputTest)),
+        ])
+    }
 
-        // Section 5: Language
+    private func buildGeneralSections() {
         let languages = AppLanguage.allCases
-        let langCard = makeCard()
-        let langSection = SectionCard(card: langCard, title: tr("Язык", "Language"), rows: [
+        addSection(tr("Язык", "Language"), rows: [
             makeSelectRow(icon: "globe", title: tr("Язык интерфейса", "Interface Language"),
                           options: languages.map { $0.title },
                           selectedIndex: languages.firstIndex(of: AppLanguage.current) ?? 0) { [weak self] index in
@@ -343,36 +438,34 @@ final class SettingsViewController: UIViewController {
                 let language = languages[index]
                 guard language != AppLanguage.current else { return }
                 language.select()
-                // Let the menu finish dismissing, then redraw everything in the new language.
+                // Let the menu finish dismissing, then redraw every open page in the new language.
                 DispatchQueue.main.async {
-                    self?.rebuildContent()
+                    self?.rebuildAllPages()
                     self?.showToast(tr("Язык изменён", "Language changed"))
                 }
-            }
+            },
         ])
-        sectionCards.append(langSection)
-        addSectionToStack(langSection)
-
-        // Section 6: Advanced
-        let advancedCard = makeCard()
-        let advancedSection = SectionCard(card: advancedCard, title: tr("Дополнительно", "Advanced"), rows: [
+        addSection(tr("Дополнительно", "Advanced"), rows: [
             makeSwitchRow(icon: "doc.text.fill", title: tr("Логирование", "Logging"), subtitle: tr("Сохранять логи для отладки", "Save logs for debugging"), key: "loggingEnabled", defaultOn: false),
             makeRow(icon: "info.circle", title: tr("Версия приложения", "App Version"), subtitle: "2.0.0 (build 42)", valueBadge: "2.0.0"),
         ])
-        sectionCards.append(advancedSection)
-        addSectionToStack(advancedSection)
-
-        // Section 7: Reset
-        let resetCard = makeCard()
-        let resetSection = SectionCard(card: resetCard, title: tr("Сброс", "Reset"), rows: [
+        addSection(tr("Сброс", "Reset"), rows: [
             makeDestructiveRow(icon: "trash.fill", title: tr("Сбросить всё", "Reset All"), subtitle: tr("Раскладка, прозрачность, назначения клавиш, настройки гиро", "Layout, opacity, key mappings, gyro settings"), action: #selector(confirmResetAll)),
         ])
-        sectionCards.append(resetSection)
-        addSectionToStack(resetSection)
+    }
 
-        // Initial refresh
-        refreshDeviceStatus()
-        refreshGyroRows()
+    private func makeCategoryRow(icon: String, title: String, subtitle: String, tag: Int) -> UIView {
+        let row = RowView()
+        row.tag = tag
+        row.iconImage = UIImage(systemName: icon)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        row.iconTintColor = Theme.accent
+        row.title = title
+        row.subtitle = subtitle
+        row.showsChevron = true
+        row.highlightable = true
+        row.addTarget(self, action: #selector(categoryTapped(_:)), for: .touchUpInside)
+        rowsByTag[tag] = row
+        return row
     }
 
     private func addSectionToStack(_ section: SectionCard) {
@@ -514,7 +607,36 @@ final class SettingsViewController: UIViewController {
 
     // MARK: - Actions
 
-    @objc private func backTapped() { app.showConnect(autoConnect: false) }
+    @objc private func backTapped() {
+        if page == .root {
+            app.showConnect(autoConnect: false)
+        } else {
+            navigationController?.popViewController(animated: true)
+        }
+    }
+
+    @objc private func categoryTapped(_ sender: UIControl) {
+        let target: SettingsPage
+        switch sender.tag {
+        case 20: target = .connection
+        case 21: target = .controls
+        case 22: target = .gyroscope
+        case 23: target = .devices
+        default: target = .general
+        }
+        navigationController?.pushViewController(SettingsViewController(app: app, page: target), animated: true)
+    }
+
+    /// Language and "Reset all" change texts/values on every page that is already open.
+    private func rebuildAllPages() {
+        let pages = navigationController?.viewControllers.compactMap { $0 as? SettingsViewController } ?? [self]
+        for p in pages { p.rebuildContent() }
+    }
+
+    private func gyroSummary() -> String {
+        guard inputManager.isGyroSteeringEnabled else { return tr("Выкл", "Off") }
+        return inputManager.gyroSteeringTarget == .left ? tr("Левый стик", "Left Stick") : tr("Правый стик", "Right Stick")
+    }
 
     @objc private func showInfo() { showToast("Control4Free 2.0.0 · build 42") }
 
@@ -605,7 +727,7 @@ final class SettingsViewController: UIViewController {
             InputManager.shared.resetGyroSteeringSettings()
             UserDefaults.standard.set(true, forKey: "tapHaptics")
             // Rebuild so every switch and slider shows the restored values.
-            self?.rebuildContent()
+            self?.rebuildAllPages()
             self?.showToast(tr("Все настройки сброшены", "All settings reset"))
         })
         present(alert, animated: true)
@@ -654,6 +776,10 @@ final class SettingsViewController: UIViewController {
             if mouseRow.valueBadge != text { mouseRow.valueBadge = text }
         }
         refreshGyroRows()
+        if let gyroRow = rowsByTag[22] {
+            let summary = gyroSummary()
+            if gyroRow.subtitle != summary { gyroRow.subtitle = summary }
+        }
     }
 
     private func updateDeviceRow(tag: Int, device: GCDevice?) {
