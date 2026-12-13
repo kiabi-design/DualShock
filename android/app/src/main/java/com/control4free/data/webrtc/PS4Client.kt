@@ -20,6 +20,7 @@ import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.toMediaType
 import org.webrtc.*
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
@@ -294,7 +295,7 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
-        val mediaType = MediaType.Companion.parse("application/sdp")
+        val mediaType = "application/sdp".toMediaType()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val requestBody = RequestBody.create(mediaType, offer)
@@ -368,10 +369,15 @@ class PS4Client(
         dirty = true
         _state.value = ClientState.Connected
 
-        request("info", emptyList()).onSuccess { result ->
-            if (result is Map<*, *>) {
-                latencyEnabled = (result["latency"] as? Boolean) ?: false
+        // Launch coroutine for suspend calls
+        CoroutineScope(Dispatchers.IO).launch {
+            request("info", emptyList()).onSuccess { result ->
+                if (result is Map<*, *>) {
+                    latencyEnabled = (result["latency"] as? Boolean) ?: false
+                }
             }
+
+            if (wantedPad != null) claimPad(wantedPad!!)
         }
 
         tickJob = CoroutineScope(Dispatchers.Default).launch {
@@ -380,8 +386,6 @@ class PS4Client(
                 tick()
             }
         }
-
-        if (wantedPad != null) claimPad(wantedPad!!)
     }
 
     // MARK: - Sending
@@ -396,7 +400,7 @@ class PS4Client(
     }
 
     private fun send(text: String, channel: DataChannel?) {
-        if (channel?.state == DataChannel.State.OPEN) {
+        if (channel?.state() == DataChannel.State.OPEN) {
             // Stream WebRTC DataChannel uses send(Buffer)
             val buffer = DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray()), false)
             channel.send(buffer)
@@ -404,7 +408,7 @@ class PS4Client(
     }
 
     private suspend fun request(method: String, params: List<Int>): Result<Any?> {
-        if (controlChannel?.state != DataChannel.State.OPEN) {
+        if (controlChannel?.state() != DataChannel.State.OPEN) {
             return Result.failure(Exception("Not connected"))
         }
         val id = nextId.incrementAndGet()
@@ -420,7 +424,7 @@ class PS4Client(
 
     private fun flush() {
         if (!ready || wantedPad == null) return
-        if (inputChannel?.state != DataChannel.State.OPEN) return
+        if (inputChannel?.state() != DataChannel.State.OPEN) return
 
         inputSeq++
         val s = desired
@@ -549,12 +553,12 @@ class PS4Client(
 
     // Stream WebRTC DataChannel.Observer.onStateChange has no parameters
     override fun onStateChange() {
-        // Check state of both channels (state is a property in Stream WebRTC)
-        if (controlChannel?.state == DataChannel.State.OPEN &&
-            inputChannel?.state == DataChannel.State.OPEN) {
+        // Check state of both channels (state() is a function in Stream WebRTC)
+        if (controlChannel?.state() == DataChannel.State.OPEN &&
+            inputChannel?.state() == DataChannel.State.OPEN) {
             peerReady()
-        } else if (controlChannel?.state == DataChannel.State.CLOSED ||
-                   inputChannel?.state == DataChannel.State.CLOSED) {
+        } else if (controlChannel?.state() == DataChannel.State.CLOSED ||
+                   inputChannel?.state() == DataChannel.State.CLOSED) {
             fail("Соединение закрыто")
         }
     }
