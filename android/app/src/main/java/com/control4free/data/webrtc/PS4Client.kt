@@ -294,6 +294,7 @@ class PS4Client(
 
     private fun sendPostRequest(offer: String, id: Int) {
         val postUrl = "http://$host/rtc"
+        @Suppress("DEPRECATION")
         val mediaType = MediaType.Companion.get("application/sdp")
         CoroutineScope(Dispatchers.IO).launch {
             try {
