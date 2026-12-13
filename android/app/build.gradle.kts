@@ -42,6 +42,12 @@ android {
         freeCompilerArgs += listOf("-Xlint:-deprecation")
     }
 
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
+        kotlinOptions {
+            freeCompilerArgs += listOf("-Xlint:-deprecation")
+        }
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
