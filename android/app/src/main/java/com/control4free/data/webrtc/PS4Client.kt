@@ -204,7 +204,10 @@ class PS4Client(
 
     private fun openPeer() {
         closePeer()
-        _state.value = if (everConnected) ClientState.Reconnecting() else ClientState.Connecting()
+        _state.value = when {
+            everConnected -> ClientState.Reconnecting()
+            else -> ClientState.Connecting()
+        }
 
         // Stream WebRTC: RTCConfiguration - try constructor with iceServers
         val config = PeerConnection.RTCConfiguration(emptyList())
