@@ -142,10 +142,28 @@ fun KeyPickerDialog(
         .filter { it != com.control4free.domain.model.Kind.LEFT_STICK && it != com.control4free.domain.model.Kind.RIGHT_STICK }
         .sortedBy { it.titleKey }
 
-    androidx.compose.material3.Dialog(onDismissRequest = onCancel) {
-        Card(modifier = Modifier.padding(24.dp)) {
+    // Custom dialog implementation using Box overlay (avoids Material3 Dialog API issues)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        // Semi-transparent background
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.5f))
+                .clickable { onCancel() }
+        )
+
+        // Dialog content
+        Card(
+            modifier = Modifier
+                .padding(24.dp)
+                .width(300.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
             Column(
-                modifier = Modifier.padding(24.dp).width(300.dp),
+                modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text("Выберите действие", style = MaterialTheme.typography.titleMedium)
