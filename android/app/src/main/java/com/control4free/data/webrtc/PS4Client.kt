@@ -31,9 +31,9 @@ private val SDP_MEDIA_TYPE = MediaTypeHelper.createSdpMediaType()
 /**
  * Android implementation of PS4 WebRTC client using Stream WebRTC.
  * Mirrors the iOS PS4Client.swift logic exactly.
+ * PeerConnectionFactory is obtained lazily from WebRTCFactory on first connect.
  */
 class PS4Client(
-    private val factory: PeerConnectionFactory,
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) : PS4Repository, PeerConnection.Observer, DataChannel.Observer {
 
@@ -211,6 +211,9 @@ class PS4Client(
             everConnected -> ClientState.Reconnecting
             else -> ClientState.Connecting
         }
+
+        // Lazy WebRTC init: PeerConnectionFactory created only on first connect
+        val factory = WebRTCFactory.get()
 
         // Stream WebRTC: RTCConfiguration - try constructor with iceServers
         val config = PeerConnection.RTCConfiguration(emptyList())

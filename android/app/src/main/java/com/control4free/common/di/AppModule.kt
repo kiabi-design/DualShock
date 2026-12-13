@@ -9,7 +9,6 @@ import com.control4free.data.prefs.PreferencesRepositoryImpl
 import com.control4free.data.qr.QRRepositoryImpl
 import com.control4free.data.webrtc.PS4Client
 import com.control4free.data.webrtc.PS4RepositoryImpl
-import com.control4free.data.webrtc.WebRTCFactory
 import com.control4free.domain.repository.DiscoveryRepository
 import com.control4free.domain.repository.HapticsRepository
 import com.control4free.domain.repository.InputRepository
@@ -29,17 +28,13 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.single
 import org.koin.dsl.factory
-import org.webrtc.PeerConnectionFactory
 
 fun appModule(context: Context): Module = module {
     // JSON
     single { Json { ignoreUnknownKeys = true } }
 
-    // WebRTC Factory (initialized in Application)
-    single<PeerConnectionFactory> { WebRTCFactory.get()!! }
-
-    // PS4 WebRTC Client & Repository
-    single { PS4Client(get(), get()) }
+    // PS4 WebRTC Client & Repository (WebRTCFactory is now lazy, called inside PS4Client.openPeer)
+    single { PS4Client(get()) }
     single<PS4Repository> { PS4RepositoryImpl(get()) }
 
     // Discovery
