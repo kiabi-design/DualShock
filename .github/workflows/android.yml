@@ -76,6 +76,17 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Debug - Print PS4Client.kt
+        run: |
+          echo "=== PS4Client.kt lines 200-220 ==="
+          sed -n '200,220p' app/src/main/java/com/control4free/data/webrtc/PS4Client.kt
+          echo "=== PS4Client.kt lines 290-300 ==="
+          sed -n '290,300p' app/src/main/java/com/control4free/data/webrtc/PS4Client.kt
+          echo "=== PS4Client.kt lines 330-340 ==="
+          sed -n '330,340p' app/src/main/java/com/control4free/data/webrtc/PS4Client.kt
+          echo "=== PS4Client.kt lines 365-375 ==="
+          sed -n '365,375p' app/src/main/java/com/control4free/data/webrtc/PS4Client.kt
+
       - name: Build Debug APK
         run: ./gradlew clean assembleDebug --no-daemon
 
