@@ -205,8 +205,8 @@ class PS4Client(
     private fun openPeer() {
         closePeer()
         _state.value = when {
-            everConnected -> ClientState.Reconnecting()
-            else -> ClientState.Connecting()
+            everConnected -> ClientState.Reconnecting
+            else -> ClientState.Connecting
         }
 
         // Stream WebRTC: RTCConfiguration - try constructor with iceServers
@@ -329,7 +329,7 @@ class PS4Client(
         closePeer()
         if (everConnected) {
             didInitialGet = false
-            _state.value = ClientState.Reconnecting()
+            _state.value = ClientState.Reconnecting
             CoroutineScope(Dispatchers.IO).launch {
                 delay(1500)
                 if (serial == this@PS4Client.serial) openPeer()
@@ -366,7 +366,7 @@ class PS4Client(
         history.clear()
         lastButtons = 0
         dirty = true
-        _state.value = ClientState.Connected()
+        _state.value = ClientState.Connected
 
         request("info", emptyList()).onSuccess { result ->
             if (result is Map<*, *>) {
