@@ -60,6 +60,14 @@ final class InputManager {
     private var gyroRateWheelAvg: Double = 0           // slow average of the raw rates (for calibration)
     private var gyroRateTiltAvg: Double = 0
 
+    // Gamepad's own gyroscope (DualShock 4 / DualSense motion sensors) drives the right stick (camera / aim)
+    private var _gamepadGyroEnabled = false
+    private var _gamepadGyroInvertX = false
+    private var _gamepadGyroInvertY = false
+    private var gamepadGyroInput = PadState()
+    private var gamepadGyroLastX: Double = 128
+    private var gamepadGyroLastY: Double = 128
+
     // Public getters
     /// Called when gyro steering is switched from the on-screen button.
     /// Which stick the gyro drives (both axes). Only one stick at a time, so there are never conflicts.
@@ -69,6 +77,12 @@ final class InputManager {
     var isGyroSteeringEnabled: Bool { _gyroSteeringEnabled }
     var gyroSteeringTarget: GyroTarget { _gyroSteeringTarget }
     var gyroSteeringEnabled: Bool { _gyroSteeringEnabled }
+    var gamepadGyroEnabled: Bool { _gamepadGyroEnabled }
+    var gamepadGyroInvertX: Bool { _gamepadGyroInvertX }
+    var gamepadGyroInvertY: Bool { _gamepadGyroInvertY }
+    /// True when the connected gamepad reports rotation rate (DualShock 4, DualSense, ...).
+    var gamepadHasMotion: Bool { connectedGamepad?.motion?.hasRotationRate ?? false }
+    private var gamepadGyroActive: Bool { _gamepadGyroEnabled && gamepadHasMotion }
     var gyroSteeringSensitivity: Double { _gyroSteeringSensitivity }
     var gyroSteeringDeadzone: Double { _gyroSteeringDeadzone }
     var gyroSteeringSmoothing: Double { _gyroSteeringSmoothing }
@@ -116,6 +130,9 @@ final class InputManager {
         gyroSteeringZeroRoll = UserDefaults.standard.double(forKey: "gyroSteeringZeroAngle")
         gyroSteeringZeroPitch = defaults.double(forKey: "gyroSteeringZeroPitch")
         _gyroSteeringTarget = GyroTarget(rawValue: defaults.string(forKey: "gyroSteeringTarget") ?? "") ?? .left
+        _gamepadGyroEnabled = defaults.bool(forKey: "gamepadGyroEnabled")
+        _gamepadGyroInvertX = defaults.bool(forKey: "gamepadGyroInvertX")
+        _gamepadGyroInvertY = defaults.bool(forKey: "gamepadGyroInvertY")
         if _gyroSteeringEnabled {
             startGyroSteering()
         }
@@ -186,6 +203,19 @@ final class InputManager {
         saveGyroSteeringSettings()
     }
 
+    func setGamepadGyroEnabled(_ enabled: Bool) {
+        _gamepadGyroEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "gamepadGyroEnabled")
+        applyGamepadMotion()
+    }
+
+    func setGamepadGyroInvert(x: Bool, y: Bool) {
+        _gamepadGyroInvertX = x
+        _gamepadGyroInvertY = y
+        UserDefaults.standard.set(x, forKey: "gamepadGyroInvertX")
+        UserDefaults.standard.set(y, forKey: "gamepadGyroInvertY")
+    }
+
     /// Back to factory values (used by "Reset All" in Settings so the cached values don't overwrite the reset).
     func resetGyroSteeringSettings() {
         let wasEnabled = _gyroSteeringEnabled
@@ -196,6 +226,11 @@ final class InputManager {
         gyroSteeringZeroRoll = 0
         gyroSteeringZeroPitch = 0
         _gyroSteeringTarget = .left
+        _gamepadGyroInvertX = false
+        _gamepadGyroInvertY = false
+        UserDefaults.standard.set(false, forKey: "gamepadGyroInvertX")
+        UserDefaults.standard.set(false, forKey: "gamepadGyroInvertY")
+        setGamepadGyroEnabled(false)
         saveGyroSteeringSettings()
         if wasEnabled { stopGyroSteering() }
     }
@@ -395,11 +430,79 @@ final class InputManager {
                 self?.processMicroGamepad(micro)
             }
         }
+        applyGamepadMotion()
+    }
+
+    /// Starts or stops the gamepad's own motion sensors depending on the setting.
+    private func applyGamepadMotion() {
+        guard let controller = connectedGamepad, let motion = controller.motion else { return }
+        if _gamepadGyroEnabled && motion.hasRotationRate {
+            motion.sensorsActive = true
+            motion.valueChangedHandler = { [weak self] m in
+                self?.processGamepadMotion(m)
+            }
+        } else {
+            motion.valueChangedHandler = nil
+            motion.sensorsActive = false
+            gamepadGyroLastX = 128
+            gamepadGyroLastY = 128
+            gamepadGyroInput.lx = 128
+            gamepadGyroInput.ly = 128
+            mergeAndEmit()
+        }
+    }
+
+    /// Gamepad gyro -> right stick, "aim" style: the stick follows how fast the controller is turned, so the
+    /// camera moves while the controller moves and stops when it stops. Uses the same sensitivity, deadzone and
+    /// smoothing as the phone gyroscope. Axes: turning right / tipping the front up are positive before inversion.
+    private func processGamepadMotion(_ motion: GCMotion) {
+        let w = motion.rotationRate
+        var turn: Double
+        var pitchUp: Double
+        if motion.hasGravityAndUserAcceleration {
+            // Split the rotation into "around the vertical" (turn) and "around the left-right axis" (pitch)
+            // with the gravity vector, so it works however the controller is held.
+            let g = motion.gravity
+            let len = max(1e-6, (g.x * g.x + g.y * g.y + g.z * g.z).squareRoot())
+            let gx = g.x / len, gy = g.y / len, gz = g.z / len
+            turn = w.x * gx + w.y * gy + w.z * gz
+            // The controller's x axis made horizontal = the left-right axis
+            var lx = 1 - gx * gx, ly = -gx * gy, lz = -gx * gz
+            let ll = (lx * lx + ly * ly + lz * lz).squareRoot()
+            if ll > 0.2 {
+                lx /= ll; ly /= ll; lz /= ll
+                pitchUp = w.x * lx + w.y * ly + w.z * lz
+            } else {
+                pitchUp = 0
+            }
+        } else {
+            turn = -w.y
+            pitchUp = w.x
+        }
+        if _gamepadGyroInvertX { turn = -turn }
+        if _gamepadGyroInvertY { pitchUp = -pitchUp }
+
+        let x = normalizedRate(turn)
+        let y = -normalizedRate(pitchUp)
+        let targetX = min(255, max(1, 128 + x * 127))
+        let targetY = min(255, max(1, 128 + y * 127))
+        // Same as the phone camera mode: centered at once when the controller stops
+        let smoothing = _gyroSteeringSmoothing * 0.3
+        gamepadGyroLastX = x == 0 ? 128 : gamepadGyroLastX * smoothing + targetX * (1 - smoothing)
+        gamepadGyroLastY = y == 0 ? 128 : gamepadGyroLastY * smoothing + targetY * (1 - smoothing)
+        gamepadGyroInput.lx = Int(gamepadGyroLastX.rounded())
+        gamepadGyroInput.ly = Int(gamepadGyroLastY.rounded())
+        mergeAndEmit()
     }
 
     private func clearGamepadInputs(_ controller: GCController) {
         controller.extendedGamepad?.valueChangedHandler = nil
         controller.microGamepad?.valueChangedHandler = nil
+        controller.motion?.valueChangedHandler = nil
+        controller.motion?.sensorsActive = false
+        gamepadGyroLastX = 128
+        gamepadGyroLastY = 128
+        gamepadGyroInput = PadState()
         gamepadInput = PadState()
         mergeAndEmit()
     }
@@ -882,6 +985,17 @@ final class InputManager {
         merged.l2 = max(merged.l2, mouseInput.l2)
         merged.r2 = max(merged.r2, mouseInput.r2)
 
+        // Gamepad gyro drives the right stick unless a stick/mouse is being used on that side
+        if gamepadGyroActive {
+            let rightInUse = gamepadInput.rx != 128 || gamepadInput.ry != 128
+                || touchInput.rx != 128 || touchInput.ry != 128
+                || mouseInput.rx != 128 || mouseInput.ry != 128
+            if !rightInUse {
+                merged.rx = gamepadGyroInput.lx
+                merged.ry = gamepadGyroInput.ly
+            }
+        }
+
         // Gyro acts as one whole stick (X and Y): the one chosen in Settings. As soon as a physical stick,
         // the mouse or the on-screen stick of that same side is used, it takes over, so touch keeps working
         // while gyro is on. The other stick is never affected.
@@ -895,7 +1009,9 @@ final class InputManager {
                     merged.ly = gyroSteeringInput.ly
                 }
             case .right:
-                let inUse = gamepadInput.rx != 128 || gamepadInput.ry != 128
+                // The gamepad's own gyro already owns the right stick when it is on
+                let inUse = gamepadGyroActive
+                    || gamepadInput.rx != 128 || gamepadInput.ry != 128
                     || touchInput.rx != 128 || touchInput.ry != 128
                     || mouseInput.rx != 128 || mouseInput.ry != 128
                 if !inUse {

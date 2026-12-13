@@ -305,6 +305,18 @@ final class SettingsViewController: UIViewController {
                 }
                 self?.refreshGyroRows()
             },
+            makeSwitchRow(icon: "gamecontroller", title: tr("Гироскоп геймпада → правый стик", "Gamepad Gyro → Right Stick"), subtitle: tr("Датчики самого геймпада (DualShock 4 / DualSense) водят камеру", "The gamepad's own motion sensors (DualShock 4 / DualSense) move the camera"), key: "gamepadGyroEnabled", defaultOn: false, onChange: { [weak self] isOn in
+                self?.inputManager.setGamepadGyroEnabled(isOn)
+                self?.refreshGyroRows()
+            }),
+            makeSwitchRow(icon: "arrow.left.and.right", title: tr("Инверсия по X (гироскоп геймпада)", "Invert X (gamepad gyro)"), subtitle: tr("Если камера поворачивается не в ту сторону", "If the camera turns the wrong way"), key: "gamepadGyroInvertX", defaultOn: false, onChange: { [weak self] isOn in
+                guard let self = self else { return }
+                self.inputManager.setGamepadGyroInvert(x: isOn, y: self.inputManager.gamepadGyroInvertY)
+            }),
+            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия по Y (гироскоп геймпада)", "Invert Y (gamepad gyro)"), subtitle: tr("Если камера смотрит вверх/вниз наоборот", "If the camera looks up/down the wrong way"), key: "gamepadGyroInvertY", defaultOn: false, onChange: { [weak self] isOn in
+                guard let self = self else { return }
+                self.inputManager.setGamepadGyroInvert(x: self.inputManager.gamepadGyroInvertX, y: isOn)
+            }),
             makeSliderRow(icon: "slider.horizontal.3", title: tr("Чувствительность", "Sensitivity"), key: "gyroSteeringSensitivity", min: 0.1, max: 3.0, step: 0.1, defaultValue: 1.0, format: { String(format: "%.1fx", Double($0)) }, tag: 10),
             makeSliderRow(icon: "scope", title: tr("Мёртвая зона", "Deadzone"), key: "gyroSteeringDeadzone", min: 0, max: 0.3, step: 0.01, defaultValue: 0.05, format: { String(format: "%.0f°", Double($0) * 180 / Double.pi) }, tag: 11),
             makeSliderRow(icon: "waveform", title: tr("Сглаживание", "Smoothing"), key: "gyroSteeringSmoothing", min: 0, max: 0.99, step: 0.01, defaultValue: 0.85, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 12),
@@ -668,7 +680,7 @@ final class SettingsViewController: UIViewController {
     }
 
     private func refreshGyroRows() {
-        let enabled = inputManager.isGyroSteeringEnabled
+        let enabled = inputManager.isGyroSteeringEnabled || inputManager.gamepadGyroEnabled
         for tag in 10...12 {
             guard let row = rowsByTag[tag] else { continue }
             row.isUserInteractionEnabled = enabled
