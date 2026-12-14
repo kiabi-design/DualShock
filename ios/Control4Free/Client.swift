@@ -78,6 +78,8 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
     private var lastSend: TimeInterval = 0
     private var lastRx: TimeInterval = 0
     private var lastProbe: TimeInterval = 0
+    private var lastTick: TimeInterval = 0
+    private var rttSmoothed: Double = 0
     private var probeSeq = 0
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -393,6 +395,8 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         lastRx = now
         lastSend = 0
         lastProbe = 0
+        lastTick = 0
+        rttSmoothed = 0
         inputSeq = 0
         history = []
         lastButtons = 0
@@ -433,8 +437,14 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
 
     private func flush() {
         guard ready, let pad = wantedPad, let channel = input, channel.readyState == .open else { return }
-        inputSeq += 1
         let s = desired
+        // Wi-Fi is backed up: sending more analog frames would only add delay (this is how ping creeps up).
+        // Skip them, the next tick carries the newest state. Button edges always go out.
+        if s.buttons == lastButtons && channel.bufferedAmount > 2048 {
+            dirty = true
+            return
+        }
+        inputSeq += 1
         var params: [Int] = [pad, inputSeq, s.buttons, s.lx, s.ly, s.rx, s.ry, s.l2, s.r2, s.touches.count]
         for t in s.touches { params += [t.id, t.x, t.y] }
         let recent = history.filter { $0.seq < inputSeq }.suffix(4)
@@ -450,31 +460,40 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         dirty = false
     }
 
-    /// Runs every 8 ms while connected: sends changed input, a keep-alive every second, and link probes every two.
+    /// Runs every 8 ms while connected: sends changed input, a steady heartbeat of the current state (~30 per
+    /// second even when nothing changes, which also repairs any lost packet within 33 ms and keeps the phone's
+    /// Wi-Fi radio awake), link probes twice a second, and watches the link.
     private func tick() {
         let t = now
+        // If this app was blocked for a moment (an alert, a layout rebuild, a system dialog, going inactive), the
+        // PS4's answers are still waiting in the queue: a quiet link is not a dead link yet.
+        if lastTick > 0 && t - lastTick > 0.5 { lastRx = t }
+        lastTick = t
+
         if dirty {
             flush()
         } else if resends > 0 && wantedPad != nil {
             flush()
-        } else if wantedPad != nil && t - lastSend >= 1.0 {
+        } else if wantedPad != nil && t - lastSend >= 0.033 {
             flush()
         }
         if resends > 0 { resends -= 1 }
-        if t - lastProbe >= 2.0 {
+        if t - lastProbe >= 0.5 {
             lastProbe = t
             probeSeq += 1
             send(json(id: nil, "e", [probeSeq, Int(t * 1000)]), on: input)
         }
-        if t - lastRx > 4.0 {
+        // The probes travel over the unreliable channel; with ~2 per second a few lost ones must not
+        // reconnect: only a link that has been silent for 8 seconds counts as lost.
+        if t - lastRx > 8.0 {
             fail(serial, tr("Связь с PS4 потеряна", "Lost contact with the PS4"))
         }
     }
 
     // MARK: - Receiving
 
-    private func handle(_ text: String) {
-        lastRx = now
+    private func handle(_ text: String, receivedAt: TimeInterval) {
+        lastRx = max(lastRx, receivedAt)
         guard let data = text.data(using: .utf8),
               let any = try? JSONSerialization.jsonObject(with: data),
               let object = any as? [String: Any] else { return }
@@ -498,8 +517,10 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
             if let p = object["params"] as? [Int], p.count >= 3 { onRumble?(p[0], p[1], p[2]) }
         case "e":
             if let p = object["params"] as? [Int], p.count >= 2 {
-                let rtt = max(0, Int(now * 1000) - p[1])
-                onRTT?(rtt)
+                // Measured at arrival, so a busy main thread (UI work) does not show up as a ping spike
+                let rtt = max(0, Int(receivedAt * 1000) - p[1])
+                rttSmoothed = rttSmoothed == 0 ? Double(rtt) : rttSmoothed * 0.7 + Double(rtt) * 0.3
+                onRTT?(Int(rttSmoothed.rounded()))
                 if latencyEnabled { send(json(id: nil, "latency", [p[0], min(rtt, 60000)]), on: input) }
             }
         case "error":
@@ -549,7 +570,8 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
 
     func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         guard let text = String(data: buffer.data, encoding: .utf8) else { return }
-        DispatchQueue.main.async { self.handle(text) }
+        let arrived = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.async { self.handle(text, receivedAt: arrived) }
     }
 
     // MARK: - RTCPeerConnectionDelegate

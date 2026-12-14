@@ -204,6 +204,17 @@ final class InputManager {
         }
     }
 
+    /// Dragging a slider fires dozens of changes a second; writing all gyro keys for each one kept the main
+    /// thread busy (the same thread that sends the controller input). Saved once the slider settles.
+    private var gyroSaveWork: DispatchWorkItem?
+
+    private func scheduleGyroSettingsSave() {
+        gyroSaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveGyroSteeringSettings() }
+        gyroSaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
     private func saveGyroSteeringSettings() {
         UserDefaults.standard.set(_gyroSteeringEnabled, forKey: "gyroSteeringEnabled")
         UserDefaults.standard.set(_gyroSteeringSensitivity, forKey: "gyroSteeringSensitivity")
@@ -256,17 +267,17 @@ final class InputManager {
 
     func setGyroSteeringSensitivity(_ value: Double) {
         _gyroSteeringSensitivity = max(0.1, min(3.0, value))
-        saveGyroSteeringSettings()
+        scheduleGyroSettingsSave()
     }
 
     func setGyroSteeringDeadzone(_ value: Double) {
         _gyroSteeringDeadzone = max(0, min(0.3, value))
-        saveGyroSteeringSettings()
+        scheduleGyroSettingsSave()
     }
 
     func setGyroSteeringSmoothing(_ value: Double) {
         _gyroSteeringSmoothing = max(0, min(0.99, value))
-        saveGyroSteeringSettings()
+        scheduleGyroSettingsSave()
     }
 
     func setGamepadGyroEnabled(_ enabled: Bool) {
