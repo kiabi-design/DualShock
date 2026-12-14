@@ -1769,8 +1769,6 @@ private final class LayoutEditorViewController: UIViewController {
     private let pad = ControllerView()
     private let editBar = UIView()
     private let nameLabel = UILabel()
-    private let slider = UISlider()
-    private let opacitySlider = UISlider()
     private lazy var shapePanel = ShapePanel(pad: pad)
     private var barTop: NSLayoutConstraint!
     private var barBottom: NSLayoutConstraint!
@@ -1846,26 +1844,7 @@ private final class LayoutEditorViewController: UIViewController {
         nameLabel.text = tr("Выберите кнопку", "Pick a control")
         nameLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        slider.minimumValue = 0.4
-        slider.maximumValue = 2.6
-        slider.value = 1
-        slider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
-        slider.addTarget(self, action: #selector(sliderDone), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
-
-        let opacityLabel = UILabel()
-        opacityLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        opacityLabel.textColor = UIColor(white: 1, alpha: 0.85)
-        opacityLabel.text = tr("Прозрачность", "Opacity")
-        opacityLabel.setContentHuggingPriority(.required, for: .horizontal)
-
-        opacitySlider.minimumValue = 0
-        opacitySlider.maximumValue = 1
-        opacitySlider.value = Float(pad.selectedOpacity ?? 1)
-        opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
-        opacitySlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
-
-        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, slider, opacityLabel, opacitySlider, remove])
+        let row = UIStackView(arrangedSubviews: [done, add, reset, flip, nameLabel, remove])
         row.axis = .horizontal
         row.spacing = 8
         row.alignment = .center
@@ -1907,16 +1886,9 @@ private final class LayoutEditorViewController: UIViewController {
     private func selectionChanged(_ kind: Kind?) {
         if let kind = kind {
             nameLabel.text = kind.title
-            slider.isEnabled = true
-            slider.value = Float(pad.selectedScale ?? 1)
-            opacitySlider.isEnabled = true
-            opacitySlider.value = Float(pad.selectedOpacity ?? 1)
             removeButton?.isEnabled = true
         } else {
             nameLabel.text = tr("Выберите кнопку", "Pick a control")
-            slider.isEnabled = false
-            opacitySlider.isEnabled = false
-            opacitySlider.value = 1
             removeButton?.isEnabled = false
         }
         shapePanel.refresh()
@@ -1934,10 +1906,7 @@ private final class LayoutEditorViewController: UIViewController {
         UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() }
     }
 
-    @objc private func sliderChanged() { pad.setSelectedScale(CGFloat(slider.value)) }
-    @objc private func sliderDone() { pad.commitLayout() }
 
-    @objc private func opacityChanged() { pad.setSelectedOpacity(CGFloat(opacitySlider.value)) }
 
     @objc private func removeTapped() { pad.hideSelected(); updateAddEnabled() }
 

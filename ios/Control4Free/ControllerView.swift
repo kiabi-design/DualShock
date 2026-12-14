@@ -384,13 +384,15 @@ final class ShapePanel: UIView {
 
     private let titleLabel = UILabel()
     private let sizeSlider = UISlider()
+    private let opacitySlider = UISlider()
     private let roundSlider = UISlider()
     private let stretchSlider = UISlider()
     private let sizeValue = UILabel()
+    private let opacityValue = UILabel()
     private let roundValue = UILabel()
     private let stretchValue = UILabel()
     private let applyAll = UIButton(type: .system)
-    private let panelSize = CGSize(width: 236, height: 214)
+    private let panelSize = CGSize(width: 236, height: 258)
 
     init(pad: ControllerView) {
         self.pad = pad
@@ -406,14 +408,17 @@ final class ShapePanel: UIView {
 
         sizeSlider.minimumValue = 0.4
         sizeSlider.maximumValue = 2.6
+        opacitySlider.minimumValue = 0.1
+        opacitySlider.maximumValue = 1
         roundSlider.minimumValue = 0
         roundSlider.maximumValue = 1
         stretchSlider.minimumValue = -1   // stretch = 2^value: 0.5 ... 1 ... 2
         stretchSlider.maximumValue = 1
         sizeSlider.addTarget(self, action: #selector(sizeChanged), for: .valueChanged)
+        opacitySlider.addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
         roundSlider.addTarget(self, action: #selector(roundChanged), for: .valueChanged)
         stretchSlider.addTarget(self, action: #selector(stretchChanged), for: .valueChanged)
-        for slider in [sizeSlider, roundSlider, stretchSlider] {
+        for slider in [sizeSlider, opacitySlider, roundSlider, stretchSlider] {
             slider.addTarget(self, action: #selector(commit), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         }
 
@@ -429,6 +434,7 @@ final class ShapePanel: UIView {
         let stack = UIStackView(arrangedSubviews: [
             titleLabel,
             group(tr("Размер", "Size"), sizeValue, sizeSlider),
+            group(tr("Прозрачность", "Opacity"), opacityValue, opacitySlider),
             group(tr("Форма: квадрат ↔ круг", "Shape: square ↔ round"), roundValue, roundSlider),
             group(tr("Растяжение", "Stretch"), stretchValue, stretchSlider),
             applyAll,
@@ -488,10 +494,11 @@ final class ShapePanel: UIView {
         reposition()
     }
 
-    private var isDragging: Bool { sizeSlider.isTracking || roundSlider.isTracking || stretchSlider.isTracking }
+    private var isDragging: Bool { sizeSlider.isTracking || opacitySlider.isTracking || roundSlider.isTracking || stretchSlider.isTracking }
 
     private func syncValues() {
         if !sizeSlider.isTracking { sizeSlider.value = Float(pad.selectedScale ?? 1) }
+        if !opacitySlider.isTracking { opacitySlider.value = Float(pad.selectedOpacity ?? 1) }
         if !roundSlider.isTracking { roundSlider.value = Float(pad.selectedRoundness ?? 0.45) }
         if !stretchSlider.isTracking { stretchSlider.value = Float(log2(Double(pad.selectedStretch ?? 1))) }
         updateLabels()
@@ -499,6 +506,7 @@ final class ShapePanel: UIView {
 
     private func updateLabels() {
         sizeValue.text = String(format: "%.1fx", Double(sizeSlider.value))
+        opacityValue.text = String(format: "%.0f%%", Double(opacitySlider.value) * 100)
         roundValue.text = String(format: "%.0f%%", Double(roundSlider.value) * 100)
         stretchValue.text = String(format: "%.1f", pow(2.0, Double(stretchSlider.value)))
     }
@@ -531,6 +539,11 @@ final class ShapePanel: UIView {
 
     @objc private func sizeChanged() {
         pad.setSelectedScale(CGFloat(sizeSlider.value))
+        updateLabels()
+    }
+
+    @objc private func opacityChanged() {
+        pad.setSelectedOpacity(CGFloat(opacitySlider.value))
         updateLabels()
     }
 
