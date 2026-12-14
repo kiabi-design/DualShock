@@ -39,7 +39,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.ThreeDRotation
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Wifi
@@ -141,7 +141,7 @@ fun SettingsScreen(app: AppController) {
                         RowDivider()
                         CategoryRow(Icons.Filled.GridView, SettingsPage.CONTROLS.title, tr("Вибро, раскладка кнопок", "Haptics, button layout")) { stack = stack + SettingsPage.CONTROLS }
                         RowDivider()
-                        CategoryRow(Icons.Filled.ThreeDRotation, SettingsPage.GYROSCOPE.title, gyroSummary()) { stack = stack + SettingsPage.GYROSCOPE }
+                        CategoryRow(Icons.Filled.ScreenRotation, SettingsPage.GYROSCOPE.title, gyroSummary()) { stack = stack + SettingsPage.GYROSCOPE }
                         RowDivider()
                         CategoryRow(Icons.Filled.SportsEsports, SettingsPage.DEVICES.title, tr("Геймпад, клавиатура, мышь", "Gamepad, keyboard, mouse")) { stack = stack + SettingsPage.DEVICES }
                         RowDivider()
@@ -194,7 +194,7 @@ fun SettingsScreen(app: AppController) {
                 SettingsPage.GYROSCOPE -> {
                     val enabled = inputManager.isGyroSteeringEnabled || inputManager.gamepadGyroEnabled
                     SettingsSection(tr("Гироскоп телефона", "Phone gyroscope")) {
-                        RowView(tr("Гироскоп", "Gyroscope"), icon = Icons.Filled.ThreeDRotation, trailing = {
+                        RowView(tr("Гироскоп", "Gyroscope"), icon = Icons.Filled.ScreenRotation, trailing = {
                             C4Select(
                                 options = listOf(tr("Выкл", "Off"), tr("Левый стик", "Left Stick"), tr("Правый стик", "Right Stick")),
                                 selectedIndex = gyroSelectionIndex(),
