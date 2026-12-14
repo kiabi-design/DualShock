@@ -7,6 +7,8 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     var onState: ((PadState) -> Void)?
     var onSelection: ((Kind?) -> Void)?
     var onLayoutChange: (([Kind: ElementLayout]) -> Void)?
+    /// Fired after every layout pass, so the shape panel can follow the selected control.
+    var onSelectedFrameChange: (() -> Void)?
 
     /// Reloads layout from persistent storage.
     func reloadLayout() {
@@ -98,7 +100,12 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     func frame(for kind: Kind) -> CGRect {
         guard let l = config[kind] else { return .zero }
         let a = area
-        let size = CGSize(width: kind.baseSize.width * l.scale, height: kind.baseSize.height * l.scale)
+        var size = CGSize(width: kind.baseSize.width * l.scale, height: kind.baseSize.height * l.scale)
+        if kind.supportsShape {
+            // Stretch keeps the area: wider = lower, narrower = taller
+            let ratio = max(0.5, min(2, l.stretch)).squareRoot()
+            size = CGSize(width: size.width * ratio, height: size.height / ratio)
+        }
         return CGRect(x: a.minX + a.width * l.cx - size.width / 2,
                       y: a.minY + a.height * l.cy - size.height / 2,
                       width: size.width, height: size.height)
@@ -112,8 +119,10 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
             let layout = config[kind]
             v.isHidden = !(layout?.visible ?? true)
             v.opacity = layout?.opacity ?? 1
+            v.roundness = layout?.roundness(for: kind) ?? (kind.defaultRound ? 1 : 0.45)
             v.setNeedsDisplay()
         }
+        onSelectedFrameChange?()
     }
 
     override func safeAreaInsetsDidChange() {
@@ -256,6 +265,43 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
 
     func commitLayout() { onLayoutChange?(config) }
 
+    var selectedSupportsShape: Bool { selected?.supportsShape ?? false }
+
+    var selectedRoundness: CGFloat? {
+        guard let k = selected, let l = config[k] else { return nil }
+        return l.roundness(for: k)
+    }
+
+    var selectedStretch: CGFloat? { selected.flatMap { config[$0]?.stretch } }
+
+    func setSelectedRoundness(_ value: CGFloat) {
+        guard let k = selected, k.supportsShape, var l = config[k] else { return }
+        l.corner = min(max(value, 0), 1)
+        config[k] = l
+        setNeedsLayout()
+    }
+
+    func setSelectedStretch(_ value: CGFloat) {
+        guard let k = selected, k.supportsShape, var l = config[k] else { return }
+        l.stretch = min(max(value, 0.5), 2)
+        config[k] = l
+        setNeedsLayout()
+    }
+
+    /// Gives every button the shape (roundness and stretch) of the selected one.
+    func applySelectedShapeToAll() {
+        guard let k = selected, k.supportsShape, let source = config[k] else { return }
+        let corner = source.roundness(for: k)
+        for other in order where other.supportsShape {
+            guard var l = config[other] else { continue }
+            l.corner = corner
+            l.stretch = source.stretch
+            config[other] = l
+        }
+        setNeedsLayout()
+        commitLayout()
+    }
+
     func hideSelected() {
         guard let k = selected, var l = config[k] else { return }
         l.visible = false
@@ -281,7 +327,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     }
 
     func resetLayout() {
-        config = LayoutStore.defaults()
+        config = LayoutTemplates.preset(LayoutTemplates.activeIndex)
         select(nil)
         setNeedsLayout()
         commitLayout()
@@ -325,5 +371,185 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         select(element(at: g.location(in: self)))
+    }
+}
+
+
+/// Small panel that floats next to the selected control while editing: size, shape (square to round) and stretch.
+/// Drag a slider and the control changes right away.
+final class ShapePanel: UIView {
+    private unowned let pad: ControllerView
+    /// The area the panel must stay clear of (the edit bar).
+    var avoid: (() -> CGRect)?
+
+    private let titleLabel = UILabel()
+    private let sizeSlider = UISlider()
+    private let roundSlider = UISlider()
+    private let stretchSlider = UISlider()
+    private let sizeValue = UILabel()
+    private let roundValue = UILabel()
+    private let stretchValue = UILabel()
+    private let applyAll = UIButton(type: .system)
+    private let panelSize = CGSize(width: 236, height: 214)
+
+    init(pad: ControllerView) {
+        self.pad = pad
+        super.init(frame: CGRect(origin: .zero, size: panelSize))
+        backgroundColor = UIColor(white: 0, alpha: 0.82)
+        layer.cornerRadius = 14
+        layer.borderWidth = 1
+        layer.borderColor = UIColor(white: 1, alpha: 0.18).cgColor
+        isHidden = true
+
+        titleLabel.font = .systemFont(ofSize: 13, weight: .bold)
+        titleLabel.textColor = .white
+
+        sizeSlider.minimumValue = 0.4
+        sizeSlider.maximumValue = 2.6
+        roundSlider.minimumValue = 0
+        roundSlider.maximumValue = 1
+        stretchSlider.minimumValue = -1   // stretch = 2^value: 0.5 ... 1 ... 2
+        stretchSlider.maximumValue = 1
+        sizeSlider.addTarget(self, action: #selector(sizeChanged), for: .valueChanged)
+        roundSlider.addTarget(self, action: #selector(roundChanged), for: .valueChanged)
+        stretchSlider.addTarget(self, action: #selector(stretchChanged), for: .valueChanged)
+        for slider in [sizeSlider, roundSlider, stretchSlider] {
+            slider.addTarget(self, action: #selector(commit), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        }
+
+        applyAll.setTitle(tr("Эта форма — всем кнопкам", "Use this shape for all"), for: .normal)
+        applyAll.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        applyAll.setTitleColor(.white, for: .normal)
+        applyAll.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
+        applyAll.backgroundColor = UIColor(white: 1, alpha: 0.14)
+        applyAll.layer.cornerRadius = 8
+        applyAll.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        applyAll.addTarget(self, action: #selector(applyAllTapped), for: .touchUpInside)
+
+        let stack = UIStackView(arrangedSubviews: [
+            titleLabel,
+            group(tr("Размер", "Size"), sizeValue, sizeSlider),
+            group(tr("Форма: квадрат ↔ круг", "Shape: square ↔ round"), roundValue, roundSlider),
+            group(tr("Растяжение", "Stretch"), stretchValue, stretchSlider),
+            applyAll,
+        ])
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func group(_ name: String, _ value: UILabel, _ slider: UISlider) -> UIStackView {
+        let label = UILabel()
+        label.text = name
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textColor = UIColor(white: 1, alpha: 0.85)
+        value.font = .systemFont(ofSize: 12, weight: .semibold)
+        value.textColor = .white
+        value.textAlignment = .right
+        value.setContentHuggingPriority(.required, for: .horizontal)
+        let head = UIStackView(arrangedSubviews: [label, value])
+        let g = UIStackView(arrangedSubviews: [head, slider])
+        g.axis = .vertical
+        g.spacing = 2
+        return g
+    }
+
+    // MARK: Showing
+
+    /// Selection or edit mode changed.
+    func refresh() {
+        guard pad.isEditing, let kind = pad.selected else {
+            isHidden = true
+            return
+        }
+        isHidden = false
+        titleLabel.text = kind.title
+        let supports = kind.supportsShape
+        roundSlider.isEnabled = supports
+        stretchSlider.isEnabled = supports
+        applyAll.isEnabled = supports
+        syncValues()
+        reposition()
+        superview?.bringSubviewToFront(self)
+    }
+
+    /// The selected control moved or changed size.
+    func layoutChanged() {
+        guard !isHidden else { return }
+        syncValues()
+        reposition()
+    }
+
+    private var isDragging: Bool { sizeSlider.isTracking || roundSlider.isTracking || stretchSlider.isTracking }
+
+    private func syncValues() {
+        if !sizeSlider.isTracking { sizeSlider.value = Float(pad.selectedScale ?? 1) }
+        if !roundSlider.isTracking { roundSlider.value = Float(pad.selectedRoundness ?? 0.45) }
+        if !stretchSlider.isTracking { stretchSlider.value = Float(log2(Double(pad.selectedStretch ?? 1))) }
+        updateLabels()
+    }
+
+    private func updateLabels() {
+        sizeValue.text = String(format: "%.1fx", Double(sizeSlider.value))
+        roundValue.text = String(format: "%.0f%%", Double(roundSlider.value) * 100)
+        stretchValue.text = String(format: "%.1f", pow(2.0, Double(stretchSlider.value)))
+    }
+
+    /// Next to the selected control (right side if there is room, otherwise left), clear of the edit bar.
+    private func reposition() {
+        // While a slider is being dragged the panel stays where it is, so it does not run away from the finger
+        guard !isHidden, !isDragging, let host = superview, let kind = pad.selected else { return }
+        let target = pad.convert(pad.frame(for: kind), to: host)
+        let bounds = host.bounds
+        let safe = host.safeAreaInsets
+        let gap: CGFloat = 12
+        let minX = bounds.minX + safe.left + 8
+        let maxX = bounds.maxX - safe.right - 8 - panelSize.width
+        var x = target.maxX + gap
+        if x > maxX { x = target.minX - gap - panelSize.width }
+        x = min(max(x, minX), maxX)
+        let minY = bounds.minY + safe.top + 8
+        let maxY = bounds.maxY - safe.bottom - 8 - panelSize.height
+        var y = min(max(target.midY - panelSize.height / 2, minY), maxY)
+        var rect = CGRect(origin: CGPoint(x: x, y: y), size: panelSize)
+        if let bar = avoid?(), !bar.isEmpty, rect.intersects(bar) {
+            y = bar.midY > bounds.midY ? bar.minY - 6 - panelSize.height : bar.maxY + 6
+            rect.origin.y = min(max(y, minY), maxY)
+        }
+        frame = rect
+    }
+
+    // MARK: Sliders
+
+    @objc private func sizeChanged() {
+        pad.setSelectedScale(CGFloat(sizeSlider.value))
+        updateLabels()
+    }
+
+    @objc private func roundChanged() {
+        pad.setSelectedRoundness(CGFloat(roundSlider.value))
+        updateLabels()
+    }
+
+    @objc private func stretchChanged() {
+        pad.setSelectedStretch(CGFloat(pow(2.0, Double(stretchSlider.value))))
+        updateLabels()
+    }
+
+    @objc private func commit() {
+        pad.commitLayout()
+        reposition()
+    }
+
+    @objc private func applyAllTapped() {
+        pad.applySelectedShapeToAll()
     }
 }

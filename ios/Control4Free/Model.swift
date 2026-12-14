@@ -110,6 +110,17 @@ enum Kind: String, CaseIterable {
     }
 
     var isStick: Bool { self == .leftStick || self == .rightStick }
+
+    /// Buttons that are drawn round unless the user changes it.
+    var defaultRound: Bool {
+        switch self {
+        case .triangle, .circle, .cross, .square, .ps, .l3, .r3, .leftStick, .rightStick: return true
+        default: return false
+        }
+    }
+
+    /// Everything except the sticks (always round) and the touchpad (always a rectangle) can be round or square.
+    var supportsShape: Bool { !isStick && self != .touchpad }
     /// A plain press-and-release control (a finger can slide from one to the next).
     var isButton: Bool { !isStick && self != .touchpad }
 
@@ -178,7 +189,48 @@ struct ElementLayout: Codable, Equatable {
     var cy: CGFloat
     var scale: CGFloat
     var visible: Bool
-    var opacity: CGFloat = 1  // Per-button opacity (0...1), added v2 — default 1 for backward compat
+    var opacity: CGFloat = 1   // Per-button opacity (0...1)
+    var shape: String? = nil   // Template presets: "round", "square" or nil = the button's usual look
+    var corner: CGFloat? = nil // Corner roundness set by hand: 0 = square, 1 = round; nil = not touched
+    var stretch: CGFloat = 1   // >1 wider and lower, <1 narrower and taller (same area)
+
+    init(cx: CGFloat, cy: CGFloat, scale: CGFloat, visible: Bool, opacity: CGFloat = 1,
+         shape: String? = nil, corner: CGFloat? = nil, stretch: CGFloat = 1) {
+        self.cx = cx
+        self.cy = cy
+        self.scale = scale
+        self.visible = visible
+        self.opacity = opacity
+        self.shape = shape
+        self.corner = corner
+        self.stretch = stretch
+    }
+
+    private enum CodingKeys: String, CodingKey { case cx, cy, scale, visible, opacity, shape, corner, stretch }
+
+    /// Older saved layouts miss the newer fields: they must still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cx = try c.decode(CGFloat.self, forKey: .cx)
+        cy = try c.decode(CGFloat.self, forKey: .cy)
+        scale = try c.decode(CGFloat.self, forKey: .scale)
+        visible = try c.decode(Bool.self, forKey: .visible)
+        opacity = try c.decodeIfPresent(CGFloat.self, forKey: .opacity) ?? 1
+        shape = try c.decodeIfPresent(String.self, forKey: .shape)
+        corner = try c.decodeIfPresent(CGFloat.self, forKey: .corner)
+        stretch = try c.decodeIfPresent(CGFloat.self, forKey: .stretch) ?? 1
+    }
+
+    /// 0 = square corners ... 1 = fully round. Sticks are always round, the touchpad keeps its own look.
+    func roundness(for kind: Kind) -> CGFloat {
+        if kind.isStick { return 1 }
+        if let corner = corner { return min(max(corner, 0), 1) }
+        switch shape {
+        case "round": return 1
+        case "square": return 0
+        default: return kind.defaultRound ? 1 : 0.45
+        }
+    }
 }
 
 enum LayoutStore {
@@ -217,7 +269,160 @@ enum LayoutStore {
         for (kind, value) in layout { raw[kind.rawValue] = value }
         if let data = try? JSONEncoder().encode(raw) {
             UserDefaults.standard.set(data, forKey: key)
+            // Whatever is on screen belongs to the active template: edits are kept in its slot
+            LayoutTemplates.storeActive(layout)
             NotificationCenter.default.post(name: NSNotification.Name("LayoutDidChange"), object: nil)
         }
+    }
+}
+
+
+/// Six layout templates with their own names, switchable in settings and during the game.
+/// The active template is the one on screen; every edit is stored into its slot.
+enum LayoutTemplates {
+    static let count = 6
+    private static let activeKey = "layoutTemplates.active"
+    private static let initKey = "layoutTemplates.initialized"
+
+    static var activeIndex: Int {
+        get { min(max(UserDefaults.standard.integer(forKey: activeKey), 0), count - 1) }
+        set { UserDefaults.standard.set(min(max(newValue, 0), count - 1), forKey: activeKey) }
+    }
+
+    static func defaultName(_ i: Int) -> String {
+        let names = [tr("Стандарт", "Standard"), tr("Шутер", "Shooter"), tr("Гонки", "Racing"),
+                     tr("Платформер", "Platformer"), tr("Минимализм", "Minimal"), tr("Мой", "Custom")]
+        return names[min(max(i, 0), count - 1)]
+    }
+
+    static func details(_ i: Int) -> String {
+        let text = [tr("Полный геймпад", "Full gamepad"),
+                    tr("GTA, Call of Duty: крупные стики, без тачпада", "GTA, Call of Duty: big sticks, no touchpad"),
+                    tr("Крупные L2/R2, руль гироскопом", "Big L2/R2, steer with the gyro"),
+                    tr("Крупные крестовина и кнопки, без стиков", "Big D-pad and buttons, no sticks"),
+                    tr("Только нужное, полупрозрачно, круглые кнопки", "Only the essentials, translucent, round buttons"),
+                    tr("Ваша собственная раскладка", "Your own layout")]
+        return text[min(max(i, 0), count - 1)]
+    }
+
+    static func name(_ i: Int) -> String {
+        if let custom = UserDefaults.standard.string(forKey: "layoutTemplates.name.\(i)"), !custom.isEmpty { return custom }
+        return defaultName(i)
+    }
+
+    static func setName(_ name: String, at i: Int) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = "layoutTemplates.name.\(i)"
+        if trimmed.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(String(trimmed.prefix(24)), forKey: key)
+        }
+    }
+
+    private static func slotKey(_ i: Int) -> String { "layoutTemplates.layout.\(i)" }
+
+    private static func encode(_ layout: [Kind: ElementLayout]) -> Data? {
+        var raw: [String: ElementLayout] = [:]
+        for (kind, value) in layout { raw[kind.rawValue] = value }
+        return try? JSONEncoder().encode(raw)
+    }
+
+    private static func decode(_ data: Data) -> [Kind: ElementLayout]? {
+        guard let saved = try? JSONDecoder().decode([String: ElementLayout].self, from: data) else { return nil }
+        var layout = LayoutStore.defaults()
+        for (name, value) in saved {
+            if let kind = Kind(rawValue: name) { layout[kind] = value }
+        }
+        return layout
+    }
+
+    /// First use: template 1 takes over the layout the user already had, so nothing is lost.
+    private static func ensureInitialized() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: initKey) else { return }
+        d.set(true, forKey: initKey)
+        if d.data(forKey: "layout.v1") != nil, let data = encode(LayoutStore.load()) {
+            d.set(data, forKey: slotKey(0))
+        }
+    }
+
+    static func layout(at i: Int) -> [Kind: ElementLayout] {
+        ensureInitialized()
+        if let data = UserDefaults.standard.data(forKey: slotKey(i)), let layout = decode(data) { return layout }
+        return preset(i)
+    }
+
+    /// Called by LayoutStore.save: the layout on screen is stored into the active slot.
+    static func storeActive(_ layout: [Kind: ElementLayout]) {
+        ensureInitialized()
+        if let data = encode(layout) { UserDefaults.standard.set(data, forKey: slotKey(activeIndex)) }
+    }
+
+    /// Makes a template the active one and puts it on screen (the gamepad reloads through LayoutDidChange).
+    static func select(_ i: Int) {
+        ensureInitialized()
+        activeIndex = i
+        LayoutStore.save(layout(at: i))
+    }
+
+    static func resetSlot(_ i: Int) {
+        ensureInitialized()
+        UserDefaults.standard.removeObject(forKey: slotKey(i))
+        if i == activeIndex { LayoutStore.save(preset(i)) }
+    }
+
+    static func resetAll() {
+        ensureInitialized()
+        for i in 0..<count {
+            UserDefaults.standard.removeObject(forKey: slotKey(i))
+            UserDefaults.standard.removeObject(forKey: "layoutTemplates.name.\(i)")
+        }
+        select(0)
+    }
+
+    /// The factory look of each template.
+    static func preset(_ i: Int) -> [Kind: ElementLayout] {
+        var l = LayoutStore.defaults()
+        func put(_ k: Kind, x: CGFloat? = nil, y: CGFloat? = nil, scale: CGFloat? = nil, shape: String? = nil) {
+            guard var e = l[k] else { return }
+            if let x = x { e.cx = x }
+            if let y = y { e.cy = y }
+            if let scale = scale { e.scale = scale }
+            if let shape = shape { e.shape = shape }
+            l[k] = e
+        }
+        func hide(_ kinds: Kind...) { for k in kinds { l[k]?.visible = false } }
+        let buttons: [Kind] = [.up, .right, .down, .left, .triangle, .circle, .cross, .square,
+                               .l1, .r1, .l2, .r2, .l3, .r3, .share, .options, .ps, .gyroToggle]
+
+        switch i {
+        case 1: // Shooter: big left stick low on the left, D-pad pulled in, no touchpad
+            hide(.touchpad)
+            put(.leftStick, x: 0.15, y: 0.70, scale: 1.1)
+            put(.up, x: 0.31, y: 0.30, scale: 0.9); put(.left, x: 0.25, y: 0.42, scale: 0.9)
+            put(.right, x: 0.37, y: 0.42, scale: 0.9); put(.down, x: 0.31, y: 0.54, scale: 0.9)
+            put(.l3, x: 0.27, y: 0.90); put(.ps, x: 0.50, y: 0.30)
+        case 2: // Racing: huge pedals, small sticks, everything else in the middle
+            hide(.touchpad, .ps, .l3, .r3)
+            put(.l2, x: 0.12, y: 0.62, scale: 1.7); put(.r2, x: 0.88, y: 0.62, scale: 1.9)
+            put(.l1, x: 0.12, y: 0.20, scale: 1.2); put(.r1, x: 0.88, y: 0.20, scale: 1.4)
+            put(.up, x: 0.44, y: 0.26, scale: 0.85); put(.left, x: 0.38, y: 0.38, scale: 0.85)
+            put(.right, x: 0.50, y: 0.38, scale: 0.85); put(.down, x: 0.44, y: 0.50, scale: 0.85)
+            put(.triangle, x: 0.66, y: 0.26, scale: 0.85); put(.square, x: 0.60, y: 0.38, scale: 0.85)
+            put(.circle, x: 0.72, y: 0.38, scale: 0.85); put(.cross, x: 0.66, y: 0.50, scale: 0.85)
+            put(.leftStick, x: 0.36, y: 0.78, scale: 0.8); put(.rightStick, x: 0.64, y: 0.78, scale: 0.8)
+        case 3: // Platformer / fighting: big D-pad and face buttons, no sticks
+            hide(.touchpad, .leftStick, .rightStick, .ps, .l3, .r3, .gyroToggle)
+            for k in [Kind.up, .right, .down, .left] { put(k, scale: 1.3) }
+            for k in [Kind.triangle, .circle, .cross, .square] { put(k, scale: 1.35) }
+        case 4: // Minimal: only the essentials, round and translucent
+            hide(.touchpad, .ps, .l3, .r3, .share, .gyroToggle)
+            for k in buttons { put(k, shape: "round") }
+            for k in Array(l.keys) { l[k]?.opacity = 0.55 }
+        default: // 0 Standard, 5 Custom (starts as the standard layout)
+            break
+        }
+        return l
     }
 }

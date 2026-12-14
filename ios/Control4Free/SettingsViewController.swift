@@ -397,6 +397,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         addSection(tr("Экранный геймпад", "On-screen gamepad"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
         ])
+        addSection(tr("Шаблоны раскладки", "Layout templates"), rows: (0..<LayoutTemplates.count).map { makeTemplateRow($0) })
         addSection(tr("Раскладка", "Layout"), rows: [
             makeRow(icon: "pencil.and.ruler.fill", title: tr("Редактировать раскладку", "Edit Layout"), subtitle: tr("Перетаскивание, размер, прозрачность кнопок", "Drag, resize, button opacity"), hasChevron: true, action: #selector(openLayoutEditor)),
             makeDestructiveRow(icon: "arrow.counterclockwise", title: tr("Сбросить раскладку", "Reset Layout"), subtitle: tr("По умолчанию", "Default"), action: #selector(confirmResetLayout)),
@@ -468,6 +469,60 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         addSection(tr("Сброс", "Reset"), rows: [
             makeDestructiveRow(icon: "trash.fill", title: tr("Сбросить всё", "Reset All"), subtitle: tr("Раскладка, прозрачность, назначения клавиш, настройки гиро", "Layout, opacity, key mappings, gyro settings"), action: #selector(confirmResetAll)),
         ])
+    }
+
+    private func makeTemplateRow(_ i: Int) -> UIView {
+        let active = i == LayoutTemplates.activeIndex
+        let row = RowView()
+        row.tag = 30 + i
+        row.iconImage = UIImage(systemName: active ? "checkmark.circle.fill" : "circle")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+        row.iconTintColor = active ? Theme.accent : Theme.textTertiary
+        row.title = "\(i + 1). " + LayoutTemplates.name(i)
+        row.subtitle = LayoutTemplates.details(i)
+        row.valueBadge = active ? tr("Активна", "Active") : nil
+        row.valueBadgeColor = Theme.accent
+        row.showsChevron = true
+        row.highlightable = true
+        row.addTarget(self, action: #selector(templateTapped(_:)), for: .touchUpInside)
+        return row
+    }
+
+    @objc private func templateTapped(_ sender: UIControl) {
+        let index = sender.tag - 30
+        guard (0..<LayoutTemplates.count).contains(index) else { return }
+        let alert = UIAlertController(title: "\(index + 1). " + LayoutTemplates.name(index),
+                                      message: LayoutTemplates.details(index),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: tr("Применить", "Use"), style: .default) { [weak self] _ in
+            LayoutTemplates.select(index)
+            self?.rebuildContent()
+            self?.showToast(tr("Раскладка: ", "Layout: ") + LayoutTemplates.name(index))
+        })
+        alert.addAction(UIAlertAction(title: tr("Переименовать", "Rename"), style: .default) { [weak self] _ in
+            self?.renameTemplate(index)
+        })
+        alert.addAction(UIAlertAction(title: tr("Сбросить к исходной", "Reset to default"), style: .destructive) { [weak self] _ in
+            LayoutTemplates.resetSlot(index)
+            self?.rebuildContent()
+            self?.showToast(tr("Шаблон сброшен", "Template reset"))
+        })
+        alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
+        present(alert, animated: true)
+    }
+
+    private func renameTemplate(_ index: Int) {
+        let alert = UIAlertController(title: tr("Название раскладки", "Layout name"), message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = LayoutTemplates.name(index)
+            field.clearButtonMode = .whileEditing
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: tr("Сохранить", "Save"), style: .default) { [weak self, weak alert] _ in
+            LayoutTemplates.setName(alert?.textFields?.first?.text ?? "", at: index)
+            self?.rebuildContent()
+        })
+        present(alert, animated: true)
     }
 
     private func makeCategoryRow(icon: String, title: String, subtitle: String, tag: Int) -> UIView {
@@ -715,12 +770,13 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
 
     @objc private func confirmResetLayout() {
         let alert = UIAlertController(title: nil,
-                                      message: tr("Вернуть расположение и размеры кнопок по умолчанию?",
-                                                  "Restore the default button layout and sizes?"),
+                                      message: tr("Вернуть активную раскладку («\(LayoutTemplates.name(LayoutTemplates.activeIndex))») к исходной?",
+                                                  "Restore the active layout (“\(LayoutTemplates.name(LayoutTemplates.activeIndex))”) to its default?"),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: tr("Сбросить", "Reset"), style: .destructive) { [weak self] _ in
-            LayoutStore.save(LayoutStore.defaults())
+            LayoutTemplates.resetSlot(LayoutTemplates.activeIndex)
+            self?.rebuildContent()
             self?.showToast(tr("Раскладка сброшена", "Layout reset"))
         })
         present(alert, animated: true)
@@ -738,7 +794,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: tr("Сбросить всё", "Reset All"), style: .destructive) { [weak self] _ in
-            LayoutStore.save(LayoutStore.defaults())
+            LayoutTemplates.resetAll()
             InputManager.shared.setupDefaultKeyMapping()
             InputManager.shared.resetGyroSteeringSettings()
             InputManager.shared.setCameraInvert(x: false, y: false)
@@ -1715,6 +1771,7 @@ private final class LayoutEditorViewController: UIViewController {
     private let nameLabel = UILabel()
     private let slider = UISlider()
     private let opacitySlider = UISlider()
+    private lazy var shapePanel = ShapePanel(pad: pad)
     private var barTop: NSLayoutConstraint!
     private var barBottom: NSLayoutConstraint!
     private var removeButton: UIButton?
@@ -1832,6 +1889,10 @@ private final class LayoutEditorViewController: UIViewController {
             row.topAnchor.constraint(equalTo: editBar.topAnchor, constant: 8),
             row.bottomAnchor.constraint(equalTo: editBar.bottomAnchor, constant: -8),
         ])
+        // The panel with size / shape / stretch sliders that floats next to the selected control
+        view.addSubview(shapePanel)
+        shapePanel.avoid = { [weak self] in self?.editBar.frame ?? .zero }
+        pad.onSelectedFrameChange = { [weak self] in self?.shapePanel.layoutChanged() }
         selectionChanged(nil)
     }
 
@@ -1839,6 +1900,7 @@ private final class LayoutEditorViewController: UIViewController {
         pad.isEditing = on
         editBar.isHidden = !on
         if on { view.bringSubviewToFront(editBar) }
+        shapePanel.refresh()
         updateAddEnabled()
     }
 
@@ -1857,6 +1919,7 @@ private final class LayoutEditorViewController: UIViewController {
             opacitySlider.value = 1
             removeButton?.isEnabled = false
         }
+        shapePanel.refresh()
         updateAddEnabled()
     }
 
@@ -1877,6 +1940,7 @@ private final class LayoutEditorViewController: UIViewController {
     @objc private func opacityChanged() { pad.setSelectedOpacity(CGFloat(opacitySlider.value)) }
 
     @objc private func removeTapped() { pad.hideSelected(); updateAddEnabled() }
+
 
     @objc private func addTapped() {
         let hidden = pad.hiddenKinds

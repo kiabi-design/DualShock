@@ -9,6 +9,8 @@ final class ElementView: UIView {
     var highlighted = false { didSet { setNeedsDisplay() } }
     var editing = false { didSet { setNeedsDisplay() } }
     var opacity: CGFloat = 1 { didSet { if opacity != oldValue { setNeedsDisplay() } } }
+    /// 0 = square corners ... 1 = round (sticks and the touchpad ignore it).
+    var roundness: CGFloat = 0.45 { didSet { if roundness != oldValue { setNeedsDisplay() } } }
 
     init(kind: Kind) {
         self.kind = kind
@@ -40,11 +42,17 @@ final class ElementView: UIView {
     }
 
     private func outline(_ color: UIColor, width: CGFloat, dashed: Bool) {
-        let p = UIBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerRadius: 10)
+        let box = bounds.insetBy(dx: 1, dy: 1)
+        let p = kind.supportsShape ? body(box) : UIBezierPath(roundedRect: box, cornerRadius: 10)
         p.lineWidth = width
         if dashed { p.setLineDash([5, 4], count: 2, phase: 0) }
         color.setStroke()
         p.stroke()
+    }
+
+    /// The body of a button: corner radius follows the roundness slider (half of the short side = round).
+    private func body(_ b: CGRect) -> UIBezierPath {
+        UIBezierPath(roundedRect: b, cornerRadius: roundness * min(b.width, b.height) / 2)
     }
 
     private func circle(_ b: CGRect) -> UIBezierPath {
@@ -100,7 +108,7 @@ final class ElementView: UIView {
     }
 
     private func drawFace(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
-        let ring = circle(b)
+        let ring = body(b)
         fill.setFill()
         ring.fill()
         stroke.setStroke()
@@ -139,7 +147,7 @@ final class ElementView: UIView {
     }
 
     private func drawDirection(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
-        let box = UIBezierPath(roundedRect: b, cornerRadius: 12)
+        let box = body(b)
         fill.setFill()
         box.fill()
         stroke.setStroke()
@@ -166,8 +174,8 @@ final class ElementView: UIView {
     }
 
     private func drawLabelled(_ b: CGRect, _ fill: UIColor, _ stroke: UIColor, _ o: CGFloat) {
-        let round = kind == .ps || kind == .l3 || kind == .r3
-        let shape = round ? circle(b) : UIBezierPath(roundedRect: b, cornerRadius: 10)
+        let round = roundness > 0.85
+        let shape = body(b)
         fill.setFill()
         shape.fill()
         stroke.setStroke()

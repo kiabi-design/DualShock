@@ -29,6 +29,10 @@ final class ControllerViewController: UIViewController {
     private let gyroDeadValue = UILabel()
     private let gyroSmoothValue = UILabel()
     private let toastLabel = UILabel()
+    private lazy var shapePanel = ShapePanel(pad: pad)
+    // Layout templates quick panel
+    private let layoutPanel = UIView()
+    private var layoutButtons: [UIButton] = []
 
     private var barTop: NSLayoutConstraint!
     private var barBottom: NSLayoutConstraint!
@@ -79,6 +83,7 @@ final class ControllerViewController: UIViewController {
 
         buildEditBar()
         buildGyroPanel()
+        buildLayoutPanel()
         buildToast()
 
         // Touch input goes to InputManager for merging
@@ -221,6 +226,9 @@ final class ControllerViewController: UIViewController {
         alert.addAction(UIAlertAction(title: tr("Редактировать кнопки", "Edit buttons"), style: .default) { [weak self] _ in
             self?.setEditing(true)
         })
+        alert.addAction(UIAlertAction(title: tr("Раскладки…", "Layouts…"), style: .default) { [weak self] _ in
+            self?.showLayoutPanel()
+        })
         alert.addAction(UIAlertAction(title: tr("Гироскоп…", "Gyroscope…"), style: .default) { [weak self] _ in
             self?.showGyroPanel()
         })
@@ -244,6 +252,132 @@ final class ControllerViewController: UIViewController {
             self?.app.showConnect(autoConnect: false)
         })
         alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
+        present(alert, animated: true)
+    }
+
+    // MARK: - Layout templates quick panel
+
+    private func buildLayoutPanel() {
+        layoutPanel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        layoutPanel.layer.cornerRadius = 12
+        layoutPanel.isHidden = true
+        layoutPanel.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = UILabel()
+        title.text = tr("Раскладки", "Layouts")
+        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.textColor = .white
+
+        let hint = UILabel()
+        hint.text = tr("Нажмите, чтобы выбрать · удерживайте, чтобы переименовать", "Tap to switch · hold to rename")
+        hint.font = .systemFont(ofSize: 11, weight: .medium)
+        hint.textColor = UIColor(white: 1, alpha: 0.6)
+        hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let done = UIButton(type: .system)
+        done.setTitle(tr("Готово", "Done"), for: .normal)
+        done.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        done.setTitleColor(.white, for: .normal)
+        done.backgroundColor = Theme.accent
+        done.layer.cornerRadius = 8
+        done.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        done.setContentHuggingPriority(.required, for: .horizontal)
+        done.addTarget(self, action: #selector(closeLayoutPanel), for: .touchUpInside)
+
+        let spacer = UIView()
+        let top = UIStackView(arrangedSubviews: [title, hint, spacer, done])
+        top.axis = .horizontal
+        top.spacing = 10
+        top.alignment = .center
+
+        layoutButtons = []
+        var rows: [UIStackView] = []
+        for r in 0..<2 {
+            var buttons: [UIButton] = []
+            for c in 0..<3 {
+                let index = r * 3 + c
+                let b = UIButton(type: .system)
+                b.tag = index
+                b.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+                b.titleLabel?.numberOfLines = 2
+                b.titleLabel?.textAlignment = .center
+                b.setTitleColor(.white, for: .normal)
+                b.layer.cornerRadius = 10
+                b.contentEdgeInsets = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+                b.addTarget(self, action: #selector(layoutPicked(_:)), for: .touchUpInside)
+                b.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(layoutLongPressed(_:))))
+                layoutButtons.append(b)
+                buttons.append(b)
+            }
+            let row = UIStackView(arrangedSubviews: buttons)
+            row.axis = .horizontal
+            row.spacing = 8
+            row.distribution = .fillEqually
+            rows.append(row)
+        }
+
+        let column = UIStackView(arrangedSubviews: [top] + rows)
+        column.axis = .vertical
+        column.spacing = 8
+        column.translatesAutoresizingMaskIntoConstraints = false
+        layoutPanel.addSubview(column)
+        view.addSubview(layoutPanel)
+
+        let guide = view.safeAreaLayoutGuide
+        let width = layoutPanel.widthAnchor.constraint(equalToConstant: 640)
+        width.priority = UILayoutPriority(750)
+        NSLayoutConstraint.activate([
+            layoutPanel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            layoutPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6),
+            layoutPanel.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 8),
+            layoutPanel.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor, constant: -8),
+            width,
+            column.leadingAnchor.constraint(equalTo: layoutPanel.leadingAnchor, constant: 12),
+            column.trailingAnchor.constraint(equalTo: layoutPanel.trailingAnchor, constant: -12),
+            column.topAnchor.constraint(equalTo: layoutPanel.topAnchor, constant: 10),
+            column.bottomAnchor.constraint(equalTo: layoutPanel.bottomAnchor, constant: -10),
+        ])
+        syncLayoutPanel()
+    }
+
+    /// Names and the highlight of the active template.
+    private func syncLayoutPanel() {
+        for b in layoutButtons {
+            let active = b.tag == LayoutTemplates.activeIndex
+            b.setTitle("\(b.tag + 1) · \(LayoutTemplates.name(b.tag))", for: .normal)
+            b.backgroundColor = active ? Theme.accent : UIColor(white: 1, alpha: 0.14)
+        }
+    }
+
+    private func showLayoutPanel() {
+        syncLayoutPanel()
+        gyroPanel.isHidden = true
+        layoutPanel.isHidden = false
+        view.bringSubviewToFront(layoutPanel)
+    }
+
+    @objc private func closeLayoutPanel() { layoutPanel.isHidden = true }
+
+    @objc private func layoutPicked(_ sender: UIButton) {
+        LayoutTemplates.select(sender.tag)   // the gamepad reloads through LayoutDidChange
+        syncLayoutPanel()
+        showToast(tr("Раскладка: ", "Layout: ") + LayoutTemplates.name(sender.tag))
+    }
+
+    @objc private func layoutLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let button = gesture.view as? UIButton else { return }
+        let index = button.tag
+        let alert = UIAlertController(title: tr("Название раскладки", "Layout name"), message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = LayoutTemplates.name(index)
+            field.clearButtonMode = .whileEditing
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: tr("Сохранить", "Save"), style: .default) { [weak self, weak alert] _ in
+            LayoutTemplates.setName(alert?.textFields?.first?.text ?? "", at: index)
+            self?.syncLayoutPanel()
+        })
         present(alert, animated: true)
     }
 
@@ -356,6 +490,7 @@ final class ControllerViewController: UIViewController {
 
     private func showGyroPanel() {
         syncGyroPanel()
+        layoutPanel.isHidden = true
         gyroPanel.isHidden = false
         view.bringSubviewToFront(gyroPanel)
     }
@@ -509,6 +644,10 @@ final class ControllerViewController: UIViewController {
             row.topAnchor.constraint(equalTo: editBar.topAnchor, constant: 8),
             row.bottomAnchor.constraint(equalTo: editBar.bottomAnchor, constant: -8),
         ])
+        // The panel with size / shape / stretch sliders that floats next to the selected control
+        view.addSubview(shapePanel)
+        shapePanel.avoid = { [weak self] in self?.editBar.frame ?? .zero }
+        pad.onSelectedFrameChange = { [weak self] in self?.shapePanel.layoutChanged() }
         selectionChanged(nil)
     }
 
@@ -517,10 +656,11 @@ final class ControllerViewController: UIViewController {
 
     private func setEditing(_ on: Bool) {
         pad.isEditing = on
-        if on { gyroPanel.isHidden = true }
+        if on { gyroPanel.isHidden = true; layoutPanel.isHidden = true }
         editBar.isHidden = !on
         menuButton.isHidden = on
         if on { view.bringSubviewToFront(editBar) }
+        shapePanel.refresh()
         updateAddEnabled()
     }
 
@@ -539,6 +679,7 @@ final class ControllerViewController: UIViewController {
             opacitySlider.value = 1
             removeButton?.isEnabled = false
         }
+        shapePanel.refresh()
         updateAddEnabled()
     }
 
