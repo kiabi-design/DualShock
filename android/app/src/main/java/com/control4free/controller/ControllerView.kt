@@ -1,0 +1,605 @@
+package com.control4free.controller
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.View
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The whole on-screen controller: lays out the controls, turns multi-touch into a PadState,
+ * and (in edit mode) lets you drag, resize, hide and restore each control.
+ * Drawing is a 1:1 port of ElementView.swift.
+ */
+class ControllerView(context: Context) : View(context) {
+    var config: MutableMap<Kind, ElementLayout> = LayoutStore.load()
+    var onState: ((PadState) -> Unit)? = null
+    var onSelection: ((Kind?) -> Unit)? = null
+    var onLayoutChange: ((Map<Kind, ElementLayout>) -> Unit)? = null
+
+    var selected: Kind? = null
+        private set
+
+    private val density = resources.displayMetrics.density
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Back to front; touches hit the front-most visible control. */
+    private val order = listOf(
+        Kind.TOUCHPAD, Kind.LEFT_STICK, Kind.RIGHT_STICK, Kind.L2, Kind.R2, Kind.L1, Kind.R1,
+        Kind.UP, Kind.RIGHT, Kind.DOWN, Kind.LEFT, Kind.TRIANGLE, Kind.CIRCLE, Kind.CROSS, Kind.SQUARE,
+        Kind.SHARE, Kind.OPTIONS, Kind.GYRO_TOGGLE, Kind.PS, Kind.L3, Kind.R3,
+    )
+
+    private class Track(
+        var kind: Kind?,
+        val slideable: Boolean,
+        val startTime: Long,
+        val startX: Float,
+        val startY: Float,
+        var x: Float,
+        var y: Float,
+        var maxMove: Float = 0f,
+        val fingerId: Int,
+    )
+
+    private val tracks = HashMap<Int, Track>()
+    private var fingerCounter = 0
+    private var tapClickUntil = 0L
+    private var lastEmitted = PadState()
+
+    // What the last refresh() computed, used by onDraw
+    private var pressedSet: Set<Kind> = emptySet()
+    private var stickPos: Map<Kind, PointF> = emptyMap()
+    private var padFingers: List<PointF> = emptyList()
+    private var clicking = false
+
+    /** Elements drawn as active without a finger on them (the GYRO toggle while gyro steering is on). */
+    var latchedKinds: Set<Kind> = emptySet()
+        set(value) { field = value; refresh() }
+
+    var isEditing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            tracks.clear()
+            refresh()
+            select(null)
+            invalidate()
+        }
+
+    // Safe area (display cutout / system bars), the equivalent of safeAreaInsets
+    private var insetL = 0f
+    private var insetT = 0f
+    private var insetR = 0f
+    private var insetB = 0f
+
+    init {
+        setBackgroundColor(0x00000000)
+        keepScreenOn = true // the screen stays on while the controller is open
+        isFocusable = true
+        isFocusableInTouchMode = true
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            readInsets(insets)
+            insets
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Mouse look: relative movement needs pointer capture
+            setOnCapturedPointerListener { _, event ->
+                InputManager.onCapturedPointer(event)
+                true
+            }
+        }
+    }
+
+    /** Reloads layout from persistent storage. */
+    fun reloadLayout() {
+        config = LayoutStore.load()
+        invalidate()
+    }
+
+    private fun readInsets(insets: WindowInsetsCompat) {
+        val i = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        if (i.left.toFloat() != insetL || i.top.toFloat() != insetT || i.right.toFloat() != insetR || i.bottom.toFloat() != insetB) {
+            insetL = i.left.toFloat(); insetT = i.top.toFloat(); insetR = i.right.toFloat(); insetB = i.bottom.toFloat()
+            invalidate()
+        }
+    }
+
+    private fun refreshInsets() {
+        ViewCompat.getRootWindowInsets(this)?.let { readInsets(it) }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refreshInsets()
+        ViewCompat.requestApplyInsets(this)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        refreshInsets()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) updatePointerCapture()
+    }
+
+    /** Takes the mouse (relative movement) while a mouse is connected; releases it otherwise. */
+    fun updatePointerCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            if (InputManager.connectedMouse != null && !isEditing) {
+                if (!hasPointerCapture()) {
+                    requestFocus()
+                    requestPointerCapture()
+                }
+            } else if (hasPointerCapture()) {
+                releasePointerCapture()
+            }
+        } catch (e: Exception) { /* window not ready */ }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        main.removeCallbacksAndMessages(null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && hasPointerCapture()) releasePointerCapture()
+    }
+
+    // MARK: - Layout
+
+    private fun area(): RectF = RectF(insetL, insetT, max(insetL, width - insetR), max(insetT, height - insetB))
+
+    fun frameFor(kind: Kind): RectF {
+        val l = config[kind] ?: return RectF()
+        val a = area()
+        val w = kind.baseW * density * l.scale
+        val h = kind.baseH * density * l.scale
+        val cx = a.left + a.width() * l.cx
+        val cy = a.top + a.height() * l.cy
+        return RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    }
+
+    private fun elementAt(x: Float, y: Float, buttonsOnly: Boolean = false): Kind? {
+        val slop = 4 * density
+        for (kind in order.asReversed()) {
+            if (config[kind]?.visible != true) continue
+            if (buttonsOnly && !kind.isButton) continue
+            val f = frameFor(kind)
+            f.inset(-slop, -slop)
+            if (f.contains(x, y)) return kind
+        }
+        return null
+    }
+
+    // MARK: - Playing
+
+    private fun now(): Long = SystemClock.uptimeMillis()
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (isEditing) return editTouch(event)
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = event.actionIndex
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                val kind = elementAt(x, y)
+                if (kind != null) {
+                    fingerCounter = (fingerCounter + 1) % 128
+                    tracks[event.getPointerId(idx)] = Track(
+                        kind, kind.isButton, event.eventTime, x, y, x, y, 0f, fingerCounter
+                    )
+                }
+                refresh()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.pointerCount) {
+                    val track = tracks[event.getPointerId(i)] ?: continue
+                    val x = event.getX(i)
+                    val y = event.getY(i)
+                    track.x = x
+                    track.y = y
+                    track.maxMove = max(track.maxMove, hypot(x - track.startX, y - track.startY))
+                    if (track.slideable) track.kind = elementAt(x, y, buttonsOnly = true)
+                }
+                refresh()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val idx = event.actionIndex
+                val track = tracks.remove(event.getPointerId(idx))
+                // A quick tap on the touchpad is a click of the pad.
+                if (track != null && track.kind == Kind.TOUCHPAD &&
+                    event.eventTime - track.startTime < 250 && track.maxMove < 12 * density
+                ) {
+                    tapClickUntil = now() + 90
+                    main.postDelayed({ refresh() }, 110)
+                }
+                refresh()
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                tracks.clear()
+                refresh()
+            }
+        }
+        return true
+    }
+
+    private fun clamp255(v: Float): Int = min(max(Math.round(v), 0), 255)
+
+    private fun refresh() {
+        val pressed = HashSet<Kind>()
+        val sticks = HashMap<Kind, PointF>()
+        val padTouches = ArrayList<Pair<Int, PointF>>()
+        for (track in tracks.values) {
+            val kind = track.kind ?: continue
+            val f = frameFor(kind)
+            when (kind) {
+                Kind.LEFT_STICK, Kind.RIGHT_STICK -> {
+                    val r = min(f.width(), f.height()) / 2 * 0.7f
+                    var dx = (track.x - f.centerX()) / r
+                    var dy = (track.y - f.centerY()) / r
+                    val len = hypot(dx, dy)
+                    if (len > 1) { dx /= len; dy /= len }
+                    sticks[kind] = PointF(dx, dy)
+                }
+                Kind.TOUCHPAD -> {
+                    val nx = min(max((track.x - f.left) / max(f.width(), 1f), 0f), 1f)
+                    val ny = min(max((track.y - f.top) / max(f.height(), 1f), 0f), 1f)
+                    padTouches.add(Pair(track.fingerId, PointF(nx, ny)))
+                }
+                else -> pressed.add(kind)
+            }
+        }
+        padTouches.sortBy { it.first }
+        val used = padTouches.take(2)
+
+        val s = PadState()
+        for (k in pressed) s.buttons = s.buttons or k.bit
+        if (Kind.L2 in pressed) s.l2 = 255
+        if (Kind.R2 in pressed) s.r2 = 255
+        val isClicking = now() < tapClickUntil
+        if (isClicking) s.buttons = s.buttons or Kind.TOUCHPAD.bit
+        sticks[Kind.LEFT_STICK]?.let { s.lx = clamp255(128 + it.x * 127); s.ly = clamp255(128 + it.y * 127) }
+        sticks[Kind.RIGHT_STICK]?.let { s.rx = clamp255(128 + it.x * 127); s.ry = clamp255(128 + it.y * 127) }
+        s.touches = used.map { PadState.Touch(it.first, (it.second.x * 1919).toInt(), (it.second.y * 941).toInt()) }
+
+        pressedSet = pressed
+        stickPos = sticks
+        padFingers = used.map { it.second }
+        clicking = isClicking
+        invalidate()
+
+        if (s != lastEmitted) {
+            lastEmitted = s.copy()
+            onState?.invoke(s)
+        }
+    }
+
+    // MARK: - Editing
+
+    private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        private var dragging = false
+
+        override fun onDown(e: MotionEvent): Boolean {
+            dragging = false
+            return true
+        }
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            select(elementAt(e.x, e.y))
+            return true
+        }
+
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            if (e2.pointerCount > 1 || scaling) return false
+            if (!dragging) {
+                dragging = true
+                if (e1 != null) select(elementAt(e1.x, e1.y))
+            }
+            val k = selected ?: return true
+            val l = config[k] ?: return true
+            val a = area()
+            config[k] = l.copy(
+                cx = min(max(l.cx - distanceX / max(a.width(), 1f), 0f), 1f),
+                cy = min(max(l.cy - distanceY / max(a.height(), 1f), 0f), 1f),
+            )
+            invalidate()
+            return true
+        }
+    })
+
+    private var scaling = false
+    private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+            scaling = true
+            return selected != null
+        }
+
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            val current = selectedScale ?: return false
+            setSelectedScale(current * detector.scaleFactor)
+            onSelection?.invoke(selected)
+            return true
+        }
+
+        override fun onScaleEnd(detector: ScaleGestureDetector) {
+            scaling = false
+            if (selected != null) commitLayout()
+        }
+    })
+
+    private fun editTouch(event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        gestures.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (selected != null) commitLayout()
+        }
+        return true
+    }
+
+    fun select(kind: Kind?) {
+        selected = kind
+        invalidate()
+        onSelection?.invoke(kind)
+    }
+
+    val selectedScale: Float? get() = selected?.let { config[it]?.scale }
+    val selectedOpacity: Float? get() = selected?.let { config[it]?.opacity }
+
+    fun setSelectedScale(scale: Float) {
+        val k = selected ?: return
+        val l = config[k] ?: return
+        config[k] = l.copy(scale = min(max(scale, 0.4f), 2.6f))
+        invalidate()
+    }
+
+    fun setSelectedOpacity(opacity: Float) {
+        val k = selected ?: return
+        val l = config[k] ?: return
+        config[k] = l.copy(opacity = min(max(opacity, 0f), 1f))
+        invalidate()
+    }
+
+    fun commitLayout() {
+        onLayoutChange?.invoke(HashMap(config))
+    }
+
+    fun hideSelected() {
+        val k = selected ?: return
+        val l = config[k] ?: return
+        config[k] = l.copy(visible = false)
+        select(null)
+        invalidate()
+        commitLayout()
+    }
+
+    val hiddenKinds: List<Kind> get() = order.filter { config[it]?.visible == false }
+
+    /** Brings a removed control back in the middle of the screen, selected, ready to drag. */
+    fun restore(kind: Kind) {
+        val l = config[kind] ?: return
+        config[kind] = l.copy(visible = true, cx = 0.5f, cy = 0.5f)
+        invalidate()
+        select(kind)
+        commitLayout()
+    }
+
+    fun resetLayout() {
+        config = LayoutStore.defaults()
+        select(null)
+        invalidate()
+        commitLayout()
+    }
+
+    // MARK: - Drawing (ElementView.swift)
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Typeface.create(Typeface.DEFAULT, 600, false)
+        else Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val path = Path()
+
+    private fun white(alpha: Float): Int = ColorUtils.setAlphaComponent(0xFFFFFFFF.toInt(), (alpha.coerceIn(0f, 1f) * 255).toInt())
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        for (kind in order) {
+            val l = config[kind] ?: continue
+            if (!l.visible) continue
+            val f = frameFor(kind)
+            canvas.save()
+            canvas.translate(f.left, f.top)
+            drawElement(canvas, kind, f.width(), f.height(), l.opacity)
+            canvas.restore()
+        }
+    }
+
+    private fun isPressed(kind: Kind): Boolean =
+        kind in pressedSet || kind in latchedKinds || (kind == Kind.TOUCHPAD && clicking)
+
+    private fun drawElement(c: Canvas, kind: Kind, w: Float, h: Float, o: Float) {
+        val inset = 2 * density
+        val b = RectF(inset, inset, w - inset, h - inset)
+        val pressed = isPressed(kind)
+        val fill = white((if (pressed) 0.42f else 0.10f) * o)
+        val stroke = white(0.7f * o)
+        when (kind) {
+            Kind.LEFT_STICK, Kind.RIGHT_STICK -> drawStick(c, kind, b, stroke, o)
+            Kind.TOUCHPAD -> drawTouchpad(c, b, fill, stroke, o)
+            Kind.TRIANGLE, Kind.CIRCLE, Kind.CROSS, Kind.SQUARE -> drawFace(c, kind, b, fill, stroke, o)
+            Kind.UP, Kind.RIGHT, Kind.DOWN, Kind.LEFT -> drawDirection(c, kind, b, fill, stroke, o)
+            else -> drawLabelled(c, kind, b, fill, stroke, o)
+        }
+        if (selected == kind) {
+            outline(c, w, h, 0xFFFFFF00.toInt(), 3 * density, dashed = false)
+        } else if (isEditing) {
+            outline(c, w, h, white(0.5f), 1 * density, dashed = true)
+        }
+    }
+
+    private fun outline(c: Canvas, w: Float, h: Float, color: Int, width: Float, dashed: Boolean) {
+        strokePaint.color = color
+        strokePaint.strokeWidth = width
+        strokePaint.pathEffect = if (dashed) DashPathEffect(floatArrayOf(5 * density, 4 * density), 0f) else null
+        val d = 1 * density
+        c.drawRoundRect(RectF(d, d, w - d, h - d), 10 * density, 10 * density, strokePaint)
+        strokePaint.pathEffect = null
+    }
+
+    private fun drawText(c: Canvas, s: String, b: RectF, size: Float, alpha: Float) {
+        if (s.isEmpty()) return
+        textPaint.textSize = size
+        textPaint.color = white(0.9f * alpha)
+        val fm = textPaint.fontMetrics
+        // Centre on the full view bounds like the iOS version (it centres on `bounds`, not the inset rect)
+        val cx = b.centerX()
+        val cy = b.centerY() - (fm.ascent + fm.descent) / 2
+        c.drawText(s, cx, cy, textPaint)
+    }
+
+    private fun drawStick(c: Canvas, kind: Kind, b: RectF, stroke: Int, o: Float) {
+        val r = min(b.width(), b.height()) / 2
+        fillPaint.color = white(0.06f * o)
+        c.drawCircle(b.centerX(), b.centerY(), r, fillPaint)
+        strokePaint.color = stroke
+        strokePaint.strokeWidth = 2 * density
+        c.drawCircle(b.centerX(), b.centerY(), r, strokePaint)
+
+        val pos = stickPos[kind] ?: PointF(0f, 0f)
+        val thumbR = r * 0.3f
+        val travel = r * 0.7f
+        val tx = b.centerX() + pos.x * travel
+        val ty = b.centerY() + pos.y * travel
+        fillPaint.color = white((if (pos.x == 0f && pos.y == 0f) 0.25f else 0.5f) * o)
+        c.drawCircle(tx, ty, thumbR, fillPaint)
+        strokePaint.color = stroke
+        strokePaint.strokeWidth = 2 * density
+        c.drawCircle(tx, ty, thumbR, strokePaint)
+    }
+
+    private fun drawTouchpad(c: Canvas, b: RectF, fill: Int, stroke: Int, o: Float) {
+        val radius = 16 * density
+        fillPaint.color = fill
+        c.drawRoundRect(b, radius, radius, fillPaint)
+        strokePaint.color = stroke
+        strokePaint.strokeWidth = 2 * density
+        c.drawRoundRect(b, radius, radius, strokePaint)
+        if (padFingers.isEmpty()) drawText(c, "TOUCHPAD", b, 13 * density, o)
+        for (f in padFingers) {
+            fillPaint.color = white(0.55f * o)
+            c.drawCircle(b.left + f.x * b.width(), b.top + f.y * b.height(), 16 * density, fillPaint)
+        }
+    }
+
+    private fun drawFace(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float) {
+        val r = min(b.width(), b.height()) / 2
+        fillPaint.color = fill
+        c.drawCircle(b.centerX(), b.centerY(), r, fillPaint)
+        strokePaint.color = stroke
+        strokePaint.strokeWidth = 2 * density
+        c.drawCircle(b.centerX(), b.centerY(), r, strokePaint)
+
+        val cx = b.centerX()
+        val cy = b.centerY()
+        val g = min(b.width(), b.height()) * 0.22f
+        val a = (o * 255).toInt()
+        strokePaint.strokeWidth = 3.5f * density
+        path.reset()
+        when (kind) {
+            Kind.TRIANGLE -> {
+                strokePaint.color = android.graphics.Color.argb(a, (0.25f * 255).toInt(), (0.8f * 255).toInt(), (0.65f * 255).toInt())
+                path.moveTo(cx, cy - g)
+                path.lineTo(cx + g * 0.95f, cy + g * 0.75f)
+                path.lineTo(cx - g * 0.95f, cy + g * 0.75f)
+                path.close()
+            }
+            Kind.CIRCLE -> {
+                strokePaint.color = android.graphics.Color.argb(a, (0.95f * 255).toInt(), (0.35f * 255).toInt(), (0.4f * 255).toInt())
+                path.addCircle(cx, cy, g, Path.Direction.CW)
+            }
+            Kind.CROSS -> {
+                strokePaint.color = android.graphics.Color.argb(a, (0.4f * 255).toInt(), (0.6f * 255).toInt(), 255)
+                path.moveTo(cx - g, cy - g)
+                path.lineTo(cx + g, cy + g)
+                path.moveTo(cx + g, cy - g)
+                path.lineTo(cx - g, cy + g)
+            }
+            else -> {
+                strokePaint.color = android.graphics.Color.argb(a, (0.9f * 255).toInt(), (0.55f * 255).toInt(), (0.8f * 255).toInt())
+                path.addRect(cx - g, cy - g, cx + g, cy + g, Path.Direction.CW)
+            }
+        }
+        c.drawPath(path, strokePaint)
+    }
+
+    private fun drawDirection(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float) {
+        val radius = 12 * density
+        fillPaint.color = fill
+        c.drawRoundRect(b, radius, radius, fillPaint)
+        strokePaint.color = stroke
+        strokePaint.strokeWidth = 2 * density
+        c.drawRoundRect(b, radius, radius, strokePaint)
+
+        val s = min(b.width(), b.height()) * 0.2f
+        val angle = when (kind) {
+            Kind.RIGHT -> 90f
+            Kind.DOWN -> 180f
+            Kind.LEFT -> -90f
+            else -> 0f
+        }
+        c.save()
+        c.translate(b.centerX(), b.centerY())
+        c.rotate(angle)
+        path.reset()
+        path.moveTo(0f, -s)
+        path.lineTo(s, s * 0.7f)
+        path.lineTo(-s, s * 0.7f)
+        path.close()
+        fillPaint.color = white(0.8f * o)
+        c.drawPath(path, fillPaint)
+        c.restore()
+    }
+
+    private fun drawLabelled(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float) {
+        val round = kind == Kind.PS || kind == Kind.L3 || kind == Kind.R3
+        fillPaint.color = fill
+        strokePaint.color = stroke
+        strokePaint.strokeWidth = 2 * density
+        if (round) {
+            val r = min(b.width(), b.height()) / 2
+            c.drawCircle(b.centerX(), b.centerY(), r, fillPaint)
+            c.drawCircle(b.centerX(), b.centerY(), r, strokePaint)
+        } else {
+            val radius = 10 * density
+            c.drawRoundRect(b, radius, radius, fillPaint)
+            c.drawRoundRect(b, radius, radius, strokePaint)
+        }
+        val size = max(10 * density, min(b.width(), b.height()) * (if (round) 0.36f else 0.42f))
+        drawText(c, kind.label, b, size, o)
+    }
+}

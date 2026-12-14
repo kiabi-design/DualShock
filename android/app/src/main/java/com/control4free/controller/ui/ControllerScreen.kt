@@ -1,0 +1,343 @@
+package com.control4free.controller.ui
+
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.control4free.controller.AppController
+import com.control4free.controller.ControllerView
+import com.control4free.controller.Haptics
+import com.control4free.controller.InputManager
+import com.control4free.controller.Kind
+import com.control4free.controller.LayoutStore
+import com.control4free.controller.PS4Client
+import com.control4free.controller.Prefs
+import com.control4free.controller.tr
+
+@Composable
+fun ControllerScreen(app: AppController) {
+    val ctx = LocalContext.current
+    val client = app.client
+    val main = remember { Handler(Looper.getMainLooper()) }
+    val haptics = remember { Haptics(ctx) }
+    val holder = remember { arrayOfNulls<ControllerView>(1) }
+    val prevButtons = remember { intArrayOf(0) }
+    val watchdog = remember { arrayOfNulls<Runnable>(1) }
+    val editState = remember { EditState() }
+    val toast = remember { ToastState() }
+
+    var pad by remember { mutableStateOf<ControllerView?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    var rtt by remember { mutableStateOf<Int?>(null) }
+    var gyroSync by remember { mutableIntStateOf(0) }
+
+    var menuOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var gyroOpen by remember { mutableStateOf(false) }
+    var keymapOpen by remember { mutableStateOf(false) }
+    var padLost by remember { mutableStateOf(false) }
+    var alertText by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val layoutListener: () -> Unit = { holder[0]?.reloadLayout() }
+        LayoutStore.listeners.add(layoutListener)
+
+        InputManager.onGyroSteeringChange = { on ->
+            holder[0]?.latchedKinds = if (on) setOf(Kind.GYRO_TOGGLE) else emptySet()
+            gyroSync++
+        }
+        // Merged input (touch + gamepad + keyboard + mouse) goes to the PS4
+        InputManager.onMergedInput = { state -> client.setInput(state) }
+        InputManager.onGamepadStateChange = { tick++ }
+        InputManager.onKeyboardStateChange = { tick++ }
+        InputManager.onMouseStateChange = { tick++; holder[0]?.updatePointerCapture() }
+
+        client.onStatus = { tick++ }
+        client.onState = { tick++ }
+        client.onRTT = { value -> rtt = value; tick++ }
+        client.onRumble = { padIndex, large, small ->
+            if (padIndex == client.wantedPad) {
+                haptics.rumble(large, small)
+                watchdog[0]?.let { main.removeCallbacks(it) }
+                if (large > 0 || small > 0) {
+                    // The PS4 repeats rumble every 200 ms; if it stops arriving, stop buzzing (docs/protocol.md).
+                    val r = Runnable { haptics.stop() }
+                    watchdog[0] = r
+                    main.postDelayed(r, 650)
+                }
+            }
+        }
+        client.onPadLost = {
+            haptics.stop()
+            padLost = true
+        }
+        client.onNotice = { text -> if (alertText == null && !padLost) alertText = text }
+
+        onDispose {
+            LayoutStore.listeners.remove(layoutListener)
+            InputManager.onGyroSteeringChange = null
+            InputManager.onMergedInput = null
+            InputManager.onGamepadStateChange = null
+            InputManager.onKeyboardStateChange = null
+            InputManager.onMouseStateChange = null
+            watchdog[0]?.let { main.removeCallbacks(it) }
+            haptics.stop()
+        }
+    }
+
+    fun calibrateGyro() {
+        InputManager.calibrateGyroSteeringZero()
+        haptics.tick()
+        toast.show(tr("Гироскоп откалиброван", "Gyroscope calibrated"))
+    }
+
+    BackHandler {
+        when {
+            gyroOpen -> gyroOpen = false
+            editing -> editing = false
+            else -> menuOpen = true
+        }
+    }
+
+    // MARK: status text
+    @Suppress("UNUSED_VARIABLE") val observe = tick
+    val statusText = run {
+        var text: String
+        when (client.state) {
+            is PS4Client.State.Connected -> {
+                val wanted = client.wantedPad
+                val info = if (wanted != null) client.pads.firstOrNull { it.pad == wanted } else null
+                text = if (info != null) {
+                    when (info.state) {
+                        "select" -> tr("Выберите пользователя на PS4", "Choose a user on the PS4")
+                        "ready" -> if (info.user.isEmpty()) info.name else info.user
+                        "paused" -> tr("Пауза", "Paused")
+                        "error" -> tr("Ошибка PS4", "PS4 error")
+                        else -> info.name
+                    }
+                } else "…"
+                rtt?.let { text += " · $it " + tr("мс", "ms") }
+            }
+            is PS4Client.State.Reconnecting, is PS4Client.State.Connecting -> text = tr("Переподключение…", "Reconnecting…")
+            else -> text = tr("Нет связи", "Offline")
+        }
+        // Device indicators
+        var indicators = ""
+        if (InputManager.connectedGamepad != null) indicators += " 🎮"
+        if (InputManager.connectedKeyboard != null) indicators += " ⌨"
+        text + indicators
+    }
+
+    Box(Modifier.fillMaxSize().background(Theme.background)) {
+        AndroidView(
+            factory = { c ->
+                ControllerView(c).also { v ->
+                    holder[0] = v
+                    editState.bind(v)
+                    v.latchedKinds = if (InputManager.isGyroSteeringEnabled) setOf(Kind.GYRO_TOGGLE) else emptySet()
+                    // Touch input goes to InputManager for merging
+                    v.onState = { state ->
+                        if (Prefs.bool("tapHaptics", true) && (state.buttons and prevButtons[0].inv()) != 0) haptics.tick()
+                        // Check if the gyro toggle button was pressed
+                        val gyroBit = Kind.GYRO_TOGGLE.bit
+                        val wasPressed = (prevButtons[0] and gyroBit) != 0
+                        val isPressed = (state.buttons and gyroBit) != 0
+                        if (!wasPressed && isPressed) InputManager.toggleGyroSteering()
+                        prevButtons[0] = state.buttons
+                        InputManager.updateTouchInput(state)
+                    }
+                    pad = v
+                    v.post { v.updatePointerCapture() }
+                }
+            },
+            update = { v ->
+                v.isEditing = editing
+                v.updatePointerCapture()
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // Status / menu button
+            if (!editing) {
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                        .clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(alpha = 0.35f))
+                        .clickable { menuOpen = true }
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text("● $statusText   ⋯", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+            }
+
+            if (editing) {
+                EditBar(
+                    state = editState, pad = pad,
+                    onDone = { editing = false },
+                    onKeymap = { keymapOpen = true },
+                    modifier = Modifier
+                        .align(if (editState.barOnTop) Alignment.TopCenter else Alignment.BottomCenter)
+                        .padding(6.dp).fillMaxWidth(),
+                )
+            }
+
+            if (gyroOpen && !editing) {
+                GyroPanel(
+                    sync = gyroSync,
+                    onCalibrate = { calibrateGyro() },
+                    onDone = { gyroOpen = false },
+                    onModeChanged = { gyroSync++ },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                )
+            }
+
+            // Toast
+            ToastHost(toast, holdMs = 1400, modifier = Modifier.align(Alignment.TopCenter).padding(top = 36.dp)) { text ->
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    if (menuOpen) {
+        val hapticsTitle = if (Prefs.bool("tapHaptics", true)) tr("Вибро на кнопках: вкл", "Button haptics: on")
+        else tr("Вибро на кнопках: выкл", "Button haptics: off")
+        AlertList(
+            title = "Control4Free", message = null,
+            actions = listOf(
+                AlertAction(tr("Редактировать кнопки", "Edit buttons")) { gyroOpen = false; editing = true },
+                AlertAction(tr("Гироскоп…", "Gyroscope…")) { gyroSync++; gyroOpen = true },
+                AlertAction(tr("Калибровать гироскоп", "Calibrate gyroscope")) { calibrateGyro() },
+                AlertAction(hapticsTitle) { Prefs.putBool("tapHaptics", !Prefs.bool("tapHaptics", true)) },
+                AlertAction(tr("Назначение клавиш", "Assigned keys")) { keymapOpen = true },
+                AlertAction(tr("Сменить контроллер", "Change controller")) {
+                    client.wantedPad?.let { client.leave(it) }
+                    app.showPads()
+                },
+                AlertAction(tr("Отключиться", "Disconnect"), ActionStyle.DESTRUCTIVE) { app.showConnect(autoConnect = false) },
+                AlertAction(tr("Отмена", "Cancel"), ActionStyle.CANCEL),
+            ),
+            onDismiss = { menuOpen = false },
+        )
+    }
+
+    if (keymapOpen) KeyMappingScreen(onDone = { keymapOpen = false })
+
+    if (padLost) {
+        AlertList(
+            title = null,
+            message = tr("PS4 освободила контроллер (пользователь вышел). Выберите его заново.",
+                "The PS4 released the controller (the user signed out). Choose it again."),
+            actions = listOf(AlertAction("OK") { app.showPads() }),
+            onDismiss = { padLost = false },
+        )
+    }
+
+    alertText?.let { text ->
+        AlertList(title = null, message = text, actions = listOf(AlertAction("OK")), onDismiss = { alertText = null })
+    }
+}
+
+/** The quick gyroscope panel at the bottom of the pad: mode, calibrate, sensitivity / deadzone / smoothing. */
+@Composable
+private fun GyroPanel(
+    sync: Int,
+    onCalibrate: () -> Unit,
+    onDone: () -> Unit,
+    onModeChanged: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val im = InputManager
+    var mode by remember(sync) {
+        mutableIntStateOf(if (!im.isGyroSteeringEnabled) 0 else if (im.gyroSteeringTarget == InputManager.GyroTarget.LEFT) 1 else 2)
+    }
+    var sens by remember(sync) { mutableStateOf(im.gyroSteeringSensitivity.toFloat()) }
+    var dead by remember(sync) { mutableStateOf(im.gyroSteeringDeadzone.toFloat()) }
+    var smooth by remember(sync) { mutableStateOf(im.gyroSteeringSmoothing.toFloat()) }
+
+    Column(
+        modifier.widthIn(max = 640.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.78f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tr("Гироскоп", "Gyroscope"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Segmented(
+                options = listOf(tr("Выкл", "Off"), tr("Левый стик", "Left Stick"), tr("Правый стик", "Right Stick")),
+                selectedIndex = mode,
+                onSelect = { i ->
+                    mode = i
+                    when (i) {
+                        1 -> im.setGyroSteering(InputManager.GyroTarget.LEFT)
+                        2 -> im.setGyroSteering(InputManager.GyroTarget.RIGHT)
+                        else -> im.setGyroSteering(null)
+                    }
+                    onModeChanged()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            SmallButton(tr("Калибровать", "Calibrate"), onCalibrate)
+            SmallButton(tr("Готово", "Done"), onDone, background = Theme.accent)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            GyroSlider(tr("Чувствительность", "Sensitivity"), String.format("%.1fx", sens), sens, 0.1f, 3.0f, Modifier.weight(1f)) { v ->
+                val r = Math.round(v * 10) / 10f
+                sens = r
+                im.setGyroSteeringSensitivity(r.toDouble())
+            }
+            GyroSlider(tr("Мёртвая зона", "Deadzone"), String.format("%.0f°", dead * 180 / Math.PI), dead, 0f, 0.3f, Modifier.weight(1f)) { v ->
+                val r = Math.round(v * 100) / 100f
+                dead = r
+                im.setGyroSteeringDeadzone(r.toDouble())
+            }
+            GyroSlider(tr("Сглаживание", "Smoothing"), String.format("%.0f%%", smooth * 100), smooth, 0f, 0.99f, Modifier.weight(1f)) { v ->
+                val r = Math.round(v * 100) / 100f
+                smooth = r
+                im.setGyroSteeringSmoothing(r.toDouble())
+            }
+        }
+    }
+}
+
+@Composable
+private fun GyroSlider(label: String, valueText: String, value: Float, min: Float, max: Float, modifier: Modifier, onChange: (Float) -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(valueText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        C4Slider(value = value, min = min, max = max, onChange = onChange, modifier = Modifier.fillMaxWidth())
+    }
+}
