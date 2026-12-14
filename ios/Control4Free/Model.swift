@@ -426,3 +426,46 @@ enum LayoutTemplates {
         return l
     }
 }
+
+
+/// Swipe-to-look: the free area on the right part of the screen turns finger speed into camera speed
+/// (the right stick on the PS4), like in mobile shooters. Values are stored in UserDefaults and read live.
+enum TouchCamera {
+    struct Settings {
+        var enabled: Bool
+        var zone: CGFloat      // share of the screen width, measured from the right edge
+        var sensX: Double
+        var sensY: Double
+        var accel: Double      // 0 = linear ... 1 = strong acceleration curve
+        var smoothing: Double  // 0 = raw ... 0.9 = soft
+        var deadzone: Double   // how far past the game's own stick deadzone the camera starts
+        var maxOutput: Double  // cap of the stick deflection
+    }
+
+    private static func key(_ name: String) -> String { "touchCamera." + name }
+
+    private static func value(_ name: String, _ fallback: Double) -> Double {
+        UserDefaults.standard.object(forKey: key(name)) != nil ? UserDefaults.standard.double(forKey: key(name)) : fallback
+    }
+
+    static var settings: Settings {
+        let enabled = UserDefaults.standard.object(forKey: key("enabled")) as? Bool ?? true
+        return Settings(enabled: enabled,
+                        zone: CGFloat(min(max(value("zone", 0.5), 0.3), 0.8)),
+                        sensX: min(max(value("sensX", 1.0), 0.2), 4),
+                        sensY: min(max(value("sensY", 1.0), 0.2), 4),
+                        accel: min(max(value("accel", 0.35), 0), 1),
+                        smoothing: min(max(value("smoothing", 0.2), 0), 0.9),
+                        deadzone: min(max(value("deadzone", 0.18), 0), 0.4),
+                        maxOutput: min(max(value("maxOutput", 1.0), 0.4), 1))
+    }
+
+    static func set(_ name: String, _ number: Double) { UserDefaults.standard.set(number, forKey: key(name)) }
+    static func setEnabled(_ on: Bool) { UserDefaults.standard.set(on, forKey: key("enabled")) }
+
+    static func reset() {
+        for name in ["enabled", "zone", "sensX", "sensY", "accel", "smoothing", "deadzone", "maxOutput"] {
+            UserDefaults.standard.removeObject(forKey: key(name))
+        }
+    }
+}

@@ -28,6 +28,20 @@ final class ControllerViewController: UIViewController {
     private let gyroSmoothValue = UILabel()
     private let toastLabel = UILabel()
     private lazy var shapePanel = ShapePanel(pad: pad)
+    // Touch camera quick panel
+    private struct CamSpec {
+        let key: String
+        let title: String
+        let min: Float
+        let max: Float
+        let step: Float
+        let format: (Double) -> String
+    }
+    private let cameraPanel = UIView()
+    private let cameraSwitch = UISwitch()
+    private var camSpecs: [CamSpec] = []
+    private var camSliders: [UISlider] = []
+    private var camLabels: [UILabel] = []
     // Layout templates quick panel
     private let layoutPanel = UIView()
     private var layoutButtons: [UIButton] = []
@@ -82,6 +96,7 @@ final class ControllerViewController: UIViewController {
         buildEditBar()
         buildGyroPanel()
         buildLayoutPanel()
+        buildCameraPanel()
         buildToast()
 
         // Touch input goes to InputManager for merging
@@ -106,6 +121,7 @@ final class ControllerViewController: UIViewController {
             self?.syncGyroPanel()
         }
         pad.onLayoutChange = { LayoutStore.save($0) }
+        pad.onCamera = { rx, ry in InputManager.shared.setCameraSwipe(rx: rx, ry: ry) }
         pad.onSelection = { [weak self] kind in self?.selectionChanged(kind) }
 
         // Merged input (touch + gamepad + keyboard) goes to PS4
@@ -150,6 +166,7 @@ final class ControllerViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        InputManager.shared.setCameraSwipe(rx: 128, ry: 128)
         UIApplication.shared.isIdleTimerDisabled = false
         rumbleWatchdog?.invalidate()
         haptics.stop()
@@ -226,6 +243,9 @@ final class ControllerViewController: UIViewController {
         })
         alert.addAction(UIAlertAction(title: tr("Раскладки…", "Layouts…"), style: .default) { [weak self] _ in
             self?.showLayoutPanel()
+        })
+        alert.addAction(UIAlertAction(title: tr("Сенсорная камера…", "Touch camera…"), style: .default) { [weak self] _ in
+            self?.showCameraPanel()
         })
         alert.addAction(UIAlertAction(title: tr("Гироскоп…", "Gyroscope…"), style: .default) { [weak self] _ in
             self?.showGyroPanel()
@@ -350,6 +370,7 @@ final class ControllerViewController: UIViewController {
     private func showLayoutPanel() {
         syncLayoutPanel()
         gyroPanel.isHidden = true
+        cameraPanel.isHidden = true
         layoutPanel.isHidden = false
         view.bringSubviewToFront(layoutPanel)
     }
@@ -377,6 +398,156 @@ final class ControllerViewController: UIViewController {
             self?.syncLayoutPanel()
         })
         present(alert, animated: true)
+    }
+
+    // MARK: - Touch camera quick panel
+
+    private func buildCameraPanel() {
+        cameraPanel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        cameraPanel.layer.cornerRadius = 12
+        cameraPanel.isHidden = true
+        cameraPanel.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = UILabel()
+        title.text = tr("Сенсорная камера", "Touch camera")
+        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.textColor = .white
+        title.setContentHuggingPriority(.required, for: .horizontal)
+
+        let hint = UILabel()
+        hint.text = tr("Ведите пальцем справа: скорость пальца = скорость камеры", "Swipe on the right: finger speed = camera speed")
+        hint.font = .systemFont(ofSize: 11, weight: .medium)
+        hint.textColor = UIColor(white: 1, alpha: 0.6)
+        hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        cameraSwitch.onTintColor = Theme.accent
+        cameraSwitch.addTarget(self, action: #selector(cameraSwitchChanged), for: .valueChanged)
+
+        let done = UIButton(type: .system)
+        done.setTitle(tr("Готово", "Done"), for: .normal)
+        done.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        done.setTitleColor(.white, for: .normal)
+        done.backgroundColor = Theme.accent
+        done.layer.cornerRadius = 8
+        done.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        done.setContentHuggingPriority(.required, for: .horizontal)
+        done.addTarget(self, action: #selector(closeCameraPanel), for: .touchUpInside)
+
+        let spacer = UIView()
+        let top = UIStackView(arrangedSubviews: [title, hint, spacer, cameraSwitch, done])
+        top.axis = .horizontal
+        top.spacing = 10
+        top.alignment = .center
+
+        func pct(_ v: Double) -> String { String(format: "%.0f%%", v * 100) }
+        camSpecs = [
+            CamSpec(key: "sensX", title: tr("Чувствительность X", "Sensitivity X"), min: 0.2, max: 4, step: 0.1, format: { String(format: "%.1fx", $0) }),
+            CamSpec(key: "sensY", title: tr("Чувствительность Y", "Sensitivity Y"), min: 0.2, max: 4, step: 0.1, format: { String(format: "%.1fx", $0) }),
+            CamSpec(key: "accel", title: tr("Ускорение", "Acceleration"), min: 0, max: 1, step: 0.05, format: pct),
+            CamSpec(key: "smoothing", title: tr("Плавность", "Smoothing"), min: 0, max: 0.9, step: 0.05, format: pct),
+            CamSpec(key: "deadzone", title: tr("Мёртвая зона игры", "Game deadzone"), min: 0, max: 0.4, step: 0.02, format: pct),
+            CamSpec(key: "zone", title: tr("Ширина зоны", "Zone width"), min: 0.3, max: 0.8, step: 0.05, format: pct),
+        ]
+        camSliders = []
+        camLabels = []
+        var groups: [UIStackView] = []
+        for (index, spec) in camSpecs.enumerated() {
+            let label = UILabel()
+            label.text = spec.title
+            label.font = .systemFont(ofSize: 12, weight: .medium)
+            label.textColor = UIColor(white: 1, alpha: 0.85)
+            let value = UILabel()
+            value.font = .systemFont(ofSize: 12, weight: .semibold)
+            value.textColor = .white
+            value.textAlignment = .right
+            let head = UIStackView(arrangedSubviews: [label, value])
+            let slider = UISlider()
+            slider.minimumValue = spec.min
+            slider.maximumValue = spec.max
+            slider.tag = index
+            slider.addTarget(self, action: #selector(cameraSliderChanged(_:)), for: .valueChanged)
+            let g = UIStackView(arrangedSubviews: [head, slider])
+            g.axis = .vertical
+            g.spacing = 2
+            camSliders.append(slider)
+            camLabels.append(value)
+            groups.append(g)
+        }
+        func row(_ items: [UIStackView]) -> UIStackView {
+            let r = UIStackView(arrangedSubviews: items)
+            r.axis = .horizontal
+            r.spacing = 16
+            r.distribution = .fillEqually
+            return r
+        }
+
+        let column = UIStackView(arrangedSubviews: [top, row(Array(groups[0..<3])), row(Array(groups[3..<6]))])
+        column.axis = .vertical
+        column.spacing = 8
+        column.translatesAutoresizingMaskIntoConstraints = false
+        cameraPanel.addSubview(column)
+        view.addSubview(cameraPanel)
+
+        let guide = view.safeAreaLayoutGuide
+        let width = cameraPanel.widthAnchor.constraint(equalToConstant: 680)
+        width.priority = UILayoutPriority(750)
+        NSLayoutConstraint.activate([
+            cameraPanel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            cameraPanel.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -6),
+            cameraPanel.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 8),
+            cameraPanel.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor, constant: -8),
+            width,
+            column.leadingAnchor.constraint(equalTo: cameraPanel.leadingAnchor, constant: 12),
+            column.trailingAnchor.constraint(equalTo: cameraPanel.trailingAnchor, constant: -12),
+            column.topAnchor.constraint(equalTo: cameraPanel.topAnchor, constant: 10),
+            column.bottomAnchor.constraint(equalTo: cameraPanel.bottomAnchor, constant: -10),
+        ])
+        syncCameraPanel()
+    }
+
+    private func cameraValue(_ key: String) -> Double {
+        let st = TouchCamera.settings
+        switch key {
+        case "sensX": return st.sensX
+        case "sensY": return st.sensY
+        case "accel": return st.accel
+        case "smoothing": return st.smoothing
+        case "deadzone": return st.deadzone
+        default: return Double(st.zone)
+        }
+    }
+
+    private func syncCameraPanel() {
+        cameraSwitch.isOn = TouchCamera.settings.enabled
+        for (index, spec) in camSpecs.enumerated() {
+            let v = cameraValue(spec.key)
+            camSliders[index].value = Float(v)
+            camSliders[index].isEnabled = cameraSwitch.isOn
+            camLabels[index].text = spec.format(v)
+        }
+    }
+
+    private func showCameraPanel() {
+        syncCameraPanel()
+        gyroPanel.isHidden = true
+        layoutPanel.isHidden = true
+        cameraPanel.isHidden = false
+        view.bringSubviewToFront(cameraPanel)
+    }
+
+    @objc private func closeCameraPanel() { cameraPanel.isHidden = true }
+
+    @objc private func cameraSwitchChanged() {
+        TouchCamera.setEnabled(cameraSwitch.isOn)
+        syncCameraPanel()
+    }
+
+    @objc private func cameraSliderChanged(_ sender: UISlider) {
+        guard camSpecs.indices.contains(sender.tag) else { return }
+        let spec = camSpecs[sender.tag]
+        let snapped = (sender.value / spec.step).rounded() * spec.step
+        TouchCamera.set(spec.key, Double(snapped))
+        camLabels[sender.tag].text = spec.format(Double(snapped))
     }
 
     // MARK: - Gyro quick panel
@@ -489,6 +660,7 @@ final class ControllerViewController: UIViewController {
     private func showGyroPanel() {
         syncGyroPanel()
         layoutPanel.isHidden = true
+        cameraPanel.isHidden = true
         gyroPanel.isHidden = false
         view.bringSubviewToFront(gyroPanel)
     }
@@ -634,7 +806,7 @@ final class ControllerViewController: UIViewController {
 
     private func setEditing(_ on: Bool) {
         pad.isEditing = on
-        if on { gyroPanel.isHidden = true; layoutPanel.isHidden = true }
+        if on { gyroPanel.isHidden = true; layoutPanel.isHidden = true; cameraPanel.isHidden = true }
         editBar.isHidden = !on
         menuButton.isHidden = on
         if on { view.bringSubviewToFront(editBar) }

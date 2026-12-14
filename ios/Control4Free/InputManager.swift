@@ -65,6 +65,9 @@ final class InputManager {
     private var _gamepadGyroInvertX = false
     private var _gamepadGyroInvertY = false
     private var gamepadGyroInput = PadState()
+    // Touch camera (swipe on the right part of the screen): added on top of every other camera source
+    private var swipeRX = 128
+    private var swipeRY = 128
     private var gamepadGyroLastX: Double = 128
     private var gamepadGyroLastY: Double = 128
 
@@ -144,6 +147,15 @@ final class InputManager {
         _cameraInvertX = defaults.bool(forKey: "cameraInvertX")
         _cameraInvertY = defaults.bool(forKey: "cameraInvertY")
         _keyboardWASDStick = defaults.object(forKey: "keyboardWASDStick") != nil ? defaults.bool(forKey: "keyboardWASDStick") : true
+    }
+
+    /// Camera swipe from the screen. It is ADDED to the right stick, so it never overrides the gyroscope,
+    /// the mouse or a physical stick: they all work together.
+    func setCameraSwipe(rx: Int, ry: Int) {
+        guard rx != swipeRX || ry != swipeRY else { return }
+        swipeRX = rx
+        swipeRY = ry
+        mergeAndEmit()
     }
 
     /// Global camera inversion for every camera source (gyro, gamepad gyro, mouse, sticks).
@@ -1177,6 +1189,12 @@ final class InputManager {
         // The GYRO on-screen button only toggles gyro locally. It is not a PS4 button, and sending its
         // custom bit made the PS4 side answer with an error notice.
         merged.buttons &= ~Kind.gyroToggle.bit
+
+        // Touch camera: its deflection is summed with whatever else drives the right stick
+        if swipeRX != 128 || swipeRY != 128 {
+            merged.rx = min(255, max(0, merged.rx + (swipeRX - 128)))
+            merged.ry = min(255, max(0, merged.ry + (swipeRY - 128)))
+        }
 
         // Global camera inversion for everything that drives the right stick
         if _cameraInvertX { merged.rx = min(255, max(0, 256 - merged.rx)) }

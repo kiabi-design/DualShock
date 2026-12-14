@@ -384,6 +384,19 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
     }
 
     private func buildControlsSections() {
+        addSection(tr("Сенсорная камера", "Touch camera"), rows: [
+            makeSwitchRow(icon: "hand.draw", title: tr("Свайп справа — камера", "Swipe to look"), subtitle: tr("Свободное место справа: скорость пальца = скорость камеры. Не мешает кнопкам и гироскопу", "Free area on the right: finger speed = camera speed. Does not get in the way of buttons or the gyro"), key: "touchCamera.enabled", defaultOn: true, onChange: { [weak self] _ in
+                self?.refreshTouchCameraRows()
+            }),
+            makeSliderRow(icon: "arrow.left.and.right", title: tr("Чувствительность X", "Sensitivity X"), key: "touchCamera.sensX", min: 0.2, max: 4, step: 0.1, defaultValue: 1, format: { String(format: "%.1fx", Double($0)) }, tag: 40),
+            makeSliderRow(icon: "arrow.up.and.down", title: tr("Чувствительность Y", "Sensitivity Y"), key: "touchCamera.sensY", min: 0.2, max: 4, step: 0.1, defaultValue: 1, format: { String(format: "%.1fx", Double($0)) }, tag: 41),
+            makeSliderRow(icon: "bolt.fill", title: tr("Ускорение", "Acceleration"), key: "touchCamera.accel", min: 0, max: 1, step: 0.05, defaultValue: 0.35, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 42),
+            makeSliderRow(icon: "waveform", title: tr("Плавность", "Smoothing"), key: "touchCamera.smoothing", min: 0, max: 0.9, step: 0.05, defaultValue: 0.2, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 43),
+            makeSliderRow(icon: "scope", title: tr("Мёртвая зона игры", "Game deadzone"), key: "touchCamera.deadzone", min: 0, max: 0.4, step: 0.02, defaultValue: 0.18, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 44),
+            makeSliderRow(icon: "gauge", title: tr("Макс. скорость", "Max speed"), key: "touchCamera.maxOutput", min: 0.4, max: 1, step: 0.05, defaultValue: 1, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 45),
+            makeSliderRow(icon: "rectangle.righthalf.inset.filled", title: tr("Ширина зоны", "Zone width"), key: "touchCamera.zone", min: 0.3, max: 0.8, step: 0.05, defaultValue: 0.5, format: { String(format: "%.0f%%", Double($0) * 100) }, tag: 46),
+        ])
+        refreshTouchCameraRows()
         addSection(tr("Камера", "Camera"), rows: [
             makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия камеры по вертикали", "Invert camera vertically"), subtitle: tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"), key: "cameraInvertY", defaultOn: false, onChange: { [weak self] isOn in
                 guard let self = self else { return }
@@ -795,6 +808,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         alert.addAction(UIAlertAction(title: tr("Отмена", "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: tr("Сбросить всё", "Reset All"), style: .destructive) { [weak self] _ in
             LayoutTemplates.resetAll()
+            TouchCamera.reset()
             InputManager.shared.setupDefaultKeyMapping()
             InputManager.shared.resetGyroSteeringSettings()
             InputManager.shared.setCameraInvert(x: false, y: false)
@@ -867,6 +881,16 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
             row.statusDotColor = Theme.textTertiary
         }
         if row.subtitle != text { row.subtitle = text }
+    }
+
+    /// Sliders of the touch camera are dimmed while the feature is off.
+    private func refreshTouchCameraRows() {
+        let on = UserDefaults.standard.object(forKey: "touchCamera.enabled") as? Bool ?? true
+        for tag in 40...46 {
+            guard let row = rowsByTag[tag] else { continue }
+            row.isUserInteractionEnabled = on
+            row.alpha = on ? 1.0 : 0.5
+        }
     }
 
     private func gyroSelectionIndex() -> Int {

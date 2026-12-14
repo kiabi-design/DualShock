@@ -37,6 +37,16 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     private var tapClickUntil: TimeInterval = 0
     private var lastEmitted = PadState()
 
+    // Touch camera (swipe): one finger that started in the free area of the right part of the screen
+    var onCamera: ((Int, Int) -> Void)?
+    private var camTouch: UITouch?
+    private var camLast: CGPoint = .zero
+    private var camSamples: [(t: TimeInterval, dx: CGFloat, dy: CGFloat)] = []
+    private var camDt: TimeInterval = 0.008
+    private var camLink: CADisplayLink?
+    private var camOutX = 128
+    private var camOutY = 128
+
     /// Elements drawn as active without a finger on them (the GYRO toggle while gyro steering is on).
     var latchedKinds: Set<Kind> = [] { didSet { refresh() } }
     private var editGestures: [UIGestureRecognizer] = []
@@ -46,6 +56,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         didSet {
             guard isEditing != oldValue else { return }
             tracks.removeAll()
+            stopCamera()
             refresh()
             editGestures.forEach { $0.isEnabled = isEditing }
             elements.values.forEach { $0.editing = isEditing }
@@ -145,7 +156,11 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         guard !isEditing else { return }
         for t in touches {
             let p = t.location(in: self)
-            guard let kind = element(at: p) else { continue }
+            guard let kind = element(at: p) else {
+                // Free area: on the right part of the screen this finger becomes the camera
+                beginCamera(t, at: p)
+                continue
+            }
             fingerCounter = (fingerCounter + 1) % 128
             tracks[ObjectIdentifier(t)] = Track(kind: kind, slideable: kind.isButton, startTime: t.timestamp,
                                                 startPoint: p, point: p, fingerId: fingerCounter)
@@ -155,6 +170,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard !isEditing else { return }
+        if let ct = camTouch, touches.contains(ct) { collectCameraSamples(ct, event) }
         for t in touches {
             let key = ObjectIdentifier(t)
             guard var track = tracks[key] else { continue }
@@ -169,6 +185,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard !isEditing else { return }
+        if let ct = camTouch, touches.contains(ct) { stopCamera() }
         for t in touches {
             guard let track = tracks.removeValue(forKey: ObjectIdentifier(t)) else { continue }
             // A quick tap on the touchpad is a click of the pad.
@@ -181,11 +198,110 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let ct = camTouch, touches.contains(ct) { stopCamera() }
         for t in touches { tracks.removeValue(forKey: ObjectIdentifier(t)) }
         refresh()
     }
 
     private func clamp255(_ v: CGFloat) -> Int { min(max(Int(v.rounded()), 0), 255) }
+
+    // MARK: - Touch camera (swipe to look)
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { stopCamera() }
+    }
+
+    /// A finger that starts in the free area (not on any control) of the right part of the screen is the camera.
+    /// It stays the camera until it is lifted: it never presses the controls it slides over, and controls
+    /// that were touched first are never turned into the camera. Other fingers press buttons as usual.
+    private func beginCamera(_ t: UITouch, at p: CGPoint) {
+        let st = TouchCamera.settings
+        guard st.enabled, !isEditing, camTouch == nil else { return }
+        guard p.x >= bounds.width * (1 - st.zone) else { return }
+        camTouch = t
+        camLast = p
+        camSamples.removeAll()
+        camDt = 0.008
+        guard camLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(cameraTick))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        } else {
+            link.preferredFramesPerSecond = 0
+        }
+        link.add(to: .main, forMode: .common)
+        camLink = link
+    }
+
+    /// Every intermediate touch position (up to 120 per second) goes in, so fast swipes stay precise.
+    private func collectCameraSamples(_ t: UITouch, _ event: UIEvent?) {
+        let points = event?.coalescedTouches(for: t) ?? [t]
+        var lastTime = camSamples.last?.t
+        for c in points {
+            let p = c.location(in: self)
+            let dx = p.x - camLast.x
+            let dy = p.y - camLast.y
+            camLast = p
+            if dx == 0 && dy == 0 { continue }
+            camSamples.append((t: c.timestamp, dx: dx, dy: dy))
+            if let last = lastTime {
+                let gap = c.timestamp - last
+                if gap > 0.002 && gap < 0.05 { camDt += (gap - camDt) * 0.2 }   // how often this screen reports touches
+            }
+            lastTime = c.timestamp
+        }
+    }
+
+    private func stopCamera() {
+        camTouch = nil
+        camSamples.removeAll()
+        camLink?.invalidate()
+        camLink = nil
+        if camOutX != 128 || camOutY != 128 {
+            camOutX = 128
+            camOutY = 128
+            onCamera?(128, 128)
+        }
+    }
+
+    /// Finger speed (points per second over a short window) -> camera speed. When the finger stops, the
+    /// camera stops with it: no recent movement means no deflection at all.
+    @objc private func cameraTick() {
+        guard camTouch != nil else { return }
+        let st = TouchCamera.settings
+        let now = ProcessInfo.processInfo.systemUptime
+        let window = max(0.016 + st.smoothing * 0.06, camDt * 2.2)
+        camSamples.removeAll { now - $0.t > window }
+
+        var vx = 0.0
+        var vy = 0.0
+        if let last = camSamples.last, now - last.t <= max(0.03, camDt * 2.5) {
+            var sx = 0.0
+            var sy = 0.0
+            for sample in camSamples { sx += Double(sample.dx); sy += Double(sample.dy) }
+            vx = sx / window
+            vy = sy / window
+        }
+
+        func axis(_ speed: Double, _ sensitivity: Double) -> Double {
+            let magnitude = abs(speed)
+            guard magnitude > 6 else { return 0 }                      // sensor noise
+            let normalized = magnitude / 1500.0 * sensitivity          // 1500 pt/s = full deflection at 1.0x
+            let curved = min(1.0, pow(normalized, 1.0 + st.accel * 0.8))
+            let lift = min(1.0, curved / 0.05)                         // fade in, so tiny movements do not jump
+            let out = (st.deadzone * lift + curved * (1 - st.deadzone)) * st.maxOutput
+            return speed < 0 ? -out : out
+        }
+
+        let x = 128 + Int((axis(vx, st.sensX) * 127).rounded())
+        let y = 128 + Int((axis(vy, st.sensY) * 127).rounded())
+        if x != camOutX || y != camOutY {
+            camOutX = x
+            camOutY = y
+            onCamera?(x, y)
+        }
+    }
 
     private func refresh() {
         var pressed = Set<Kind>()
