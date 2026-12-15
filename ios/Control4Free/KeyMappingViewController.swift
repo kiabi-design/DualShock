@@ -141,11 +141,11 @@ private final class KeyMappingCell: UITableViewCell {
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        backgroundColor = UIColor(white: 1, alpha: 0.05)
+        backgroundColor = Theme.ink(0.05)
         selectionStyle = .none
 
         keyLabel.font = .systemFont(ofSize: 15, weight: .medium)
-        keyLabel.textColor = .white
+        keyLabel.textColor = Theme.textPrimary
         keyLabel.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(keyLabel)
 
@@ -157,7 +157,7 @@ private final class KeyMappingCell: UITableViewCell {
         contentView.addSubview(kindButton)
 
         deleteButton.setTitle("✕", for: .normal)
-        deleteButton.setTitleColor(UIColor(red: 1, green: 0.4, blue: 0.4, alpha: 1), for: .normal)
+        deleteButton.setTitleColor(Theme.destructive, for: .normal)
         deleteButton.titleLabel?.font = .systemFont(ofSize: 18, weight: .medium)
         deleteButton.translatesAutoresizingMaskIntoConstraints = false
         deleteButton.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)

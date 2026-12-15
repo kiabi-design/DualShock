@@ -49,17 +49,80 @@ enum AppLanguage: String, CaseIterable {
     }
 }
 
+/// The two designs: black and white. Colors follow the interface style of the window, which is set from this
+/// choice, so switching changes the whole app at once.
+enum AppTheme: String {
+    case dark, light
+
+    private static let key = "appTheme"
+
+    static var current: AppTheme {
+        AppTheme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .dark
+    }
+
+    var style: UIUserInterfaceStyle { self == .light ? .light : .dark }
+
+    static func set(_ theme: AppTheme) {
+        UserDefaults.standard.set(theme.rawValue, forKey: key)
+        applyToWindow()
+    }
+
+    /// Sets the interface style (system controls, alerts and keyboards follow it) and the tint of the window.
+    static func apply(to window: UIWindow?) {
+        window?.overrideUserInterfaceStyle = current.style
+        window?.tintColor = Theme.accent
+    }
+
+    static func applyToWindow() {
+        apply(to: (UIApplication.shared.delegate as? AppDelegate)?.window)
+    }
+}
+
+/// Black and white palette. Every color is dynamic: it resolves to the value of the active design.
 enum Theme {
-    static let background = UIColor(red: 2 / 255, green: 11 / 255, blue: 31 / 255, alpha: 1)
-    static let accent = UIColor(red: 0.12, green: 0.4, blue: 0.95, alpha: 1)
-    static let warning = UIColor(red: 1, green: 0.78, blue: 0.4, alpha: 1)
+    private static func themed(dark: UIColor, light: UIColor) -> UIColor {
+        UIColor { $0.userInterfaceStyle == .light ? light : dark }
+    }
+
+    static let background = themed(dark: .black, light: .white)
+    static let surface = themed(dark: UIColor(white: 0.07, alpha: 1), light: UIColor(white: 0.95, alpha: 1))
+    static let surfaceElevated = themed(dark: UIColor(white: 0.10, alpha: 1), light: UIColor(white: 0.92, alpha: 1))
+    static let surfaceHighlight = themed(dark: UIColor(white: 0.17, alpha: 1), light: UIColor(white: 0.86, alpha: 1))
+    static let borderColor = themed(dark: UIColor(white: 1, alpha: 0.14), light: UIColor(white: 0, alpha: 0.12))
+    static let textPrimary = themed(dark: .white, light: .black)
+    static let textSecondary = themed(dark: UIColor(white: 1, alpha: 0.7), light: UIColor(white: 0, alpha: 0.65))
+    static let textTertiary = themed(dark: UIColor(white: 1, alpha: 0.45), light: UIColor(white: 0, alpha: 0.45))
+    static let switchOff = themed(dark: UIColor(white: 0.23, alpha: 1), light: UIColor(white: 0.82, alpha: 1))
+    static let destructive = themed(dark: UIColor(red: 1, green: 0.4, blue: 0.4, alpha: 1), light: UIColor(red: 0.85, green: 0.15, blue: 0.15, alpha: 1))
+    /// The main emphasis color (filled buttons, selected items, switches): white in the black design, black in the white one.
+    static let accent = themed(dark: .white, light: .black)
+    /// Text and icons placed on top of the accent color.
+    static let onAccent = themed(dark: .black, light: .white)
+    static let warning = themed(dark: UIColor(red: 1, green: 0.78, blue: 0.4, alpha: 1), light: UIColor(red: 0.75, green: 0.45, blue: 0, alpha: 1))
+
+    /// Foreground ink with the given opacity (white on black, black on white).
+    static func ink(_ alpha: CGFloat) -> UIColor {
+        themed(dark: UIColor(white: 1, alpha: alpha), light: UIColor(white: 0, alpha: alpha))
+    }
+
+    /// The opposite of ink: used for translucent panels laid over the game screen.
+    static func shade(_ alpha: CGFloat) -> UIColor {
+        themed(dark: UIColor(white: 0, alpha: alpha), light: UIColor(white: 1, alpha: alpha))
+    }
+
+    /// For CALayer colors: resolved for the active design.
+    static func cg(_ color: UIColor) -> CGColor {
+        color.resolvedColor(with: UITraitCollection(userInterfaceStyle: AppTheme.current.style)).cgColor
+    }
+
+    static var border: CGColor { cg(borderColor) }
 
     static func style(_ button: UIButton, filled: Bool) {
         button.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
         button.layer.cornerRadius = 12
-        button.setTitleColor(.white, for: .normal)
-        button.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .disabled)
-        button.backgroundColor = filled ? accent : UIColor(white: 1, alpha: 0.1)
+        button.setTitleColor(filled ? onAccent : textPrimary, for: .normal)
+        button.setTitleColor(ink(0.35), for: .disabled)
+        button.backgroundColor = filled ? accent : ink(0.1)
     }
 }
 

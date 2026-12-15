@@ -22,7 +22,7 @@ final class PadSelectViewController: UIViewController {
         let title = UILabel()
         title.text = tr("Выберите контроллер", "Choose a controller")
         title.font = .systemFont(ofSize: 26, weight: .bold)
-        title.textColor = .white
+        title.textColor = Theme.textPrimary
         title.textAlignment = .center
 
         for i in 0..<4 {
@@ -53,7 +53,7 @@ final class PadSelectViewController: UIViewController {
         back.widthAnchor.constraint(equalToConstant: 200).isActive = true
         back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
 
-        spinner.color = .white
+        spinner.color = Theme.textPrimary
         spinner.hidesWhenStopped = true
 
         let stack = UIStackView(arrangedSubviews: [title, row, spinner, message, back])
@@ -111,7 +111,7 @@ final class PadSelectViewController: UIViewController {
     }
 
     @objc private func padTapped(_ sender: UIButton) {
-        message.textColor = UIColor(white: 1, alpha: 0.8)
+        message.textColor = Theme.ink(0.8)
         message.text = tr("Создаю контроллер на PS4… это может занять до 20 секунд.",
                           "Creating the controller on the PS4… this can take up to 20 seconds.")
         spinner.startAnimating()

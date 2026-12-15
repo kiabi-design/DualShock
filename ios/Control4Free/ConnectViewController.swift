@@ -50,9 +50,9 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-            b.setTitleColor(.white, for: .normal)
-            b.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
-            b.backgroundColor = UIColor(white: 1, alpha: 0.1)
+            b.setTitleColor(Theme.textPrimary, for: .normal)
+            b.setTitleColor(Theme.ink(0.35), for: .highlighted)
+            b.backgroundColor = Theme.ink(0.1)
             b.layer.cornerRadius = 10
             b.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
             b.addTarget(self, action: action, for: .touchUpInside)
@@ -61,9 +61,9 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
 
         settingsButton.setTitle("⚙ " + tr("Настройки", "Settings"), for: .normal)
         settingsButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-        settingsButton.setTitleColor(.white, for: .normal)
-        settingsButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
-        settingsButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        settingsButton.setTitleColor(Theme.textPrimary, for: .normal)
+        settingsButton.setTitleColor(Theme.ink(0.35), for: .highlighted)
+        settingsButton.backgroundColor = Theme.ink(0.1)
         settingsButton.layer.cornerRadius = 10
         settingsButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
         settingsButton.translatesAutoresizingMaskIntoConstraints = false
@@ -72,9 +72,9 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
 
         previewButton.setTitle(tr("Геймпад", "Gamepad") + " 🎮", for: .normal)
         previewButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-        previewButton.setTitleColor(.white, for: .normal)
-        previewButton.setTitleColor(UIColor(white: 1, alpha: 0.35), for: .highlighted)
-        previewButton.backgroundColor = UIColor(white: 1, alpha: 0.1)
+        previewButton.setTitleColor(Theme.textPrimary, for: .normal)
+        previewButton.setTitleColor(Theme.ink(0.35), for: .highlighted)
+        previewButton.backgroundColor = Theme.ink(0.1)
         previewButton.layer.cornerRadius = 10
         previewButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
         previewButton.translatesAutoresizingMaskIntoConstraints = false
@@ -84,14 +84,14 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
         let title = UILabel()
         title.text = "Control4Free"
         title.font = .systemFont(ofSize: 30, weight: .bold)
-        title.textColor = .white
+        title.textColor = Theme.textPrimary
         title.textAlignment = .center
 
         let hint = UILabel()
         hint.text = tr("Введите IP-адрес PS4 (его показывает приложение Control4Free на консоли) или найдите её автоматически.",
                        "Enter the PS4's IP address (shown by the Control4Free app on the console) or let the app find it.")
         hint.font = .systemFont(ofSize: 15)
-        hint.textColor = UIColor(white: 1, alpha: 0.7)
+        hint.textColor = Theme.ink(0.7)
         hint.numberOfLines = 0
         hint.textAlignment = .center
 
@@ -132,7 +132,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
         statusLabel.numberOfLines = 0
         statusLabel.textAlignment = .center
 
-        spinner.color = .white
+        spinner.color = Theme.textPrimary
         spinner.hidesWhenStopped = true
 
         let stack = UIStackView(arrangedSubviews: [title, hint, hostField, connectButton, findButton, scanQRButton, testButton, spinner, statusLabel])
@@ -311,7 +311,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
             statusLabel.text = tr("Введите IP-адрес PS4", "Enter PS4 IP address")
             return
         }
-        statusLabel.textColor = UIColor(white: 1, alpha: 0.8)
+        statusLabel.textColor = Theme.ink(0.8)
         statusLabel.text = tr("Проверяю соединение…", "Testing connection…")
         testButton.isEnabled = false
         app.client.testConnection(host: host) { [weak self] success, message in
@@ -354,7 +354,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
 
     @objc private func findTapped() {
         view.endEditing(true)
-        statusLabel.textColor = UIColor(white: 1, alpha: 0.8)
+        statusLabel.textColor = Theme.ink(0.8)
         statusLabel.text = tr("Ищу PS4… Если iOS спросит про локальную сеть, нажмите «Разрешить» и запустите поиск ещё раз.",
                               "Looking for your PS4… If iOS asks about the local network, tap Allow and search again.")
         spinner.startAnimating()
@@ -400,7 +400,7 @@ final class ConnectViewController: UIViewController, UITextFieldDelegate, AVCapt
 
     private func connect(to host: String) {
         UserDefaults.standard.set(host, forKey: hostKey)
-        statusLabel.textColor = UIColor(white: 1, alpha: 0.8)
+        statusLabel.textColor = Theme.ink(0.8)
         statusLabel.text = tr("Подключаюсь к \(host)…", "Connecting to \(host)…")
         spinner.startAnimating()
         connectButton.isEnabled = false

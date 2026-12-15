@@ -36,8 +36,8 @@ final class GamepadPreviewViewController: UIViewController {
         let backButton = UIButton(type: .system)
         backButton.setTitle("← " + tr("Назад", "Back"), for: .normal)
         backButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
-        backButton.setTitleColor(.white, for: .normal)
-        backButton.backgroundColor = UIColor(white: 0, alpha: 0.35)
+        backButton.setTitleColor(Theme.textPrimary, for: .normal)
+        backButton.backgroundColor = Theme.shade(0.35)
         backButton.layer.cornerRadius = 10
         backButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
         backButton.translatesAutoresizingMaskIntoConstraints = false
@@ -52,7 +52,7 @@ final class GamepadPreviewViewController: UIViewController {
         let title = UILabel()
         title.text = tr("Предпросмотр геймпада", "Gamepad Preview")
         title.font = .systemFont(ofSize: 22, weight: .bold)
-        title.textColor = .white
+        title.textColor = Theme.textPrimary
         title.textAlignment = .center
         title.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(title)
@@ -65,7 +65,7 @@ final class GamepadPreviewViewController: UIViewController {
         hintLabel.text = tr("Нажимайте кнопки — это только предпросмотр, на PS4 данные не уходят",
                            "Press buttons — this is preview only, no data sent to PS4")
         hintLabel.font = .systemFont(ofSize: 14)
-        hintLabel.textColor = UIColor(white: 1, alpha: 0.6)
+        hintLabel.textColor = Theme.ink(0.6)
         hintLabel.textAlignment = .center
         hintLabel.numberOfLines = 0
         hintLabel.translatesAutoresizingMaskIntoConstraints = false

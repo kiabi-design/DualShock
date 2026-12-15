@@ -22,11 +22,16 @@ final class ElementView: UIView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle { setNeedsDisplay() }
+    }
+
     override func draw(_ rect: CGRect) {
         let b = bounds.insetBy(dx: 2, dy: 2)
         let o = opacity
-        let fill = UIColor(white: 1, alpha: (pressed ? 0.42 : 0.10) * o)
-        let stroke = UIColor(white: 1, alpha: 0.7 * o)
+        let fill = Theme.ink((pressed ? 0.42 : 0.10) * o)
+        let stroke = Theme.ink(0.7 * o)
         switch kind {
         case .leftStick, .rightStick: drawStick(b, stroke, o)
         case .touchpad: drawTouchpad(b, fill, stroke, o)
@@ -35,9 +40,9 @@ final class ElementView: UIView {
         default: drawLabelled(b, fill, stroke, o)
         }
         if highlighted {
-            outline(UIColor.yellow, width: 3, dashed: false)
+            outline(UIColor.systemOrange, width: 3, dashed: false)
         } else if editing {
-            outline(UIColor(white: 1, alpha: 0.5), width: 1, dashed: true)
+            outline(Theme.ink(0.5), width: 1, dashed: true)
         }
     }
 
@@ -65,7 +70,7 @@ final class ElementView: UIView {
         guard !s.isEmpty else { return }
         let attrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: size, weight: .semibold),
-            .foregroundColor: UIColor(white: 1, alpha: 0.9 * alpha),
+            .foregroundColor: Theme.ink(0.9 * alpha),
         ]
         let text = s as NSString
         let sz = text.size(withAttributes: attrs)
@@ -75,7 +80,7 @@ final class ElementView: UIView {
     private func drawStick(_ b: CGRect, _ stroke: UIColor, _ o: CGFloat) {
         let r = min(b.width, b.height) / 2
         let outer = circle(b)
-        UIColor(white: 1, alpha: 0.06 * o).setFill()
+        Theme.ink(0.06 * o).setFill()
         outer.fill()
         stroke.setStroke()
         outer.lineWidth = 2
@@ -84,7 +89,7 @@ final class ElementView: UIView {
         let travel = r * 0.7
         let c = CGPoint(x: b.midX + stick.x * travel, y: b.midY + stick.y * travel)
         let thumb = UIBezierPath(arcCenter: c, radius: thumbR, startAngle: 0, endAngle: .pi * 2, clockwise: true)
-        UIColor(white: 1, alpha: (stick == .zero ? 0.25 : 0.5) * o).setFill()
+        Theme.ink((stick == .zero ? 0.25 : 0.5) * o).setFill()
         thumb.fill()
         stroke.setStroke()
         thumb.lineWidth = 2
@@ -102,7 +107,7 @@ final class ElementView: UIView {
         for f in fingers {
             let c = CGPoint(x: b.minX + f.x * b.width, y: b.minY + f.y * b.height)
             let dot = UIBezierPath(arcCenter: c, radius: 16, startAngle: 0, endAngle: .pi * 2, clockwise: true)
-            UIColor(white: 1, alpha: 0.55 * o).setFill()
+            Theme.ink(0.55 * o).setFill()
             dot.fill()
         }
     }
@@ -121,22 +126,22 @@ final class ElementView: UIView {
         let color: UIColor
         switch kind {
         case .triangle:
-            color = UIColor(red: 0.25, green: 0.8, blue: 0.65, alpha: 1 * o)
+            color = Theme.ink(o)
             glyph.move(to: CGPoint(x: c.x, y: c.y - g))
             glyph.addLine(to: CGPoint(x: c.x + g * 0.95, y: c.y + g * 0.75))
             glyph.addLine(to: CGPoint(x: c.x - g * 0.95, y: c.y + g * 0.75))
             glyph.close()
         case .circle:
-            color = UIColor(red: 0.95, green: 0.35, blue: 0.4, alpha: 1 * o)
+            color = Theme.ink(o)
             glyph.addArc(withCenter: c, radius: g, startAngle: 0, endAngle: .pi * 2, clockwise: true)
         case .cross:
-            color = UIColor(red: 0.4, green: 0.6, blue: 1, alpha: 1 * o)
+            color = Theme.ink(o)
             glyph.move(to: CGPoint(x: c.x - g, y: c.y - g))
             glyph.addLine(to: CGPoint(x: c.x + g, y: c.y + g))
             glyph.move(to: CGPoint(x: c.x + g, y: c.y - g))
             glyph.addLine(to: CGPoint(x: c.x - g, y: c.y + g))
         default:
-            color = UIColor(red: 0.9, green: 0.55, blue: 0.8, alpha: 1 * o)
+            color = Theme.ink(o)
             glyph.append(UIBezierPath(rect: CGRect(x: c.x - g, y: c.y - g, width: g * 2, height: g * 2)))
         }
         glyph.lineWidth = 3.5
@@ -169,7 +174,7 @@ final class ElementView: UIView {
         }
         arrow.apply(CGAffineTransform(rotationAngle: angle))
         arrow.apply(CGAffineTransform(translationX: b.midX, y: b.midY))
-        UIColor(white: 1, alpha: 0.8 * o).setFill()
+        Theme.ink(0.8 * o).setFill()
         arrow.fill()
     }
 
