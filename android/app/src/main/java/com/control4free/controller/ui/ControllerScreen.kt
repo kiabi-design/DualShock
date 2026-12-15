@@ -69,6 +69,7 @@ fun ControllerScreen(app: AppController) {
     var alertText by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
+        com.control4free.controller.NetworkBinder.holdLowLatency(ctx)
         val layoutListener: () -> Unit = { holder[0]?.reloadLayout() }
         LayoutStore.listeners.add(layoutListener)
 
@@ -104,6 +105,7 @@ fun ControllerScreen(app: AppController) {
         client.onNotice = { text -> if (alertText == null && !padLost) alertText = text }
 
         onDispose {
+            com.control4free.controller.NetworkBinder.releaseLowLatency()
             LayoutStore.listeners.remove(layoutListener)
             InputManager.onGyroSteeringChange = null
             InputManager.onMergedInput = null
