@@ -412,6 +412,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         ])
         addSection(tr("Экранный геймпад", "On-screen gamepad"), rows: [
             makeSwitchRow(icon: "iphone.gen3.radiowaves.left.and.right", title: tr("Виброотклик", "Haptics"), subtitle: tr("Вибро на кнопках экрана", "Screen button haptics"), key: "tapHaptics", defaultOn: true),
+            makeSwitchRow(icon: "lightbulb", title: tr("Подсветка DualShock 4", "DualShock 4 light bar"), subtitle: tr("Свечение за кнопками цветом контроллера", "Glow behind the buttons in the controller color"), key: LightbarView.enabledKey, defaultOn: true),
         ])
         addSection(tr("Шаблоны раскладки", "Layout templates"), rows: (0..<LayoutTemplates.count).map { makeTemplateRow($0) })
         addSection(tr("Раскладка", "Layout"), rows: [
@@ -829,6 +830,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
             InputManager.shared.setCameraInvert(x: false, y: false)
             InputManager.shared.setKeyboardWASDStick(true)
             UserDefaults.standard.set(true, forKey: "tapHaptics")
+            UserDefaults.standard.set(true, forKey: LightbarView.enabledKey)
             // Rebuild so every switch and slider shows the restored values.
             self?.rebuildAllPages()
             self?.showToast(tr("Все настройки сброшены", "All settings reset"))

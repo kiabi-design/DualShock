@@ -78,13 +78,13 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
+        addSubview(lightbar)   // first subview: stays behind every control
         for kind in order {
             let v = ElementView(kind: kind)
             v.opacity = ControllerView.globalOpacity
             elements[kind] = v
             addSubview(v)
         }
-        addSubview(lightbar)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
@@ -141,14 +141,10 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         onSelectedFrameChange?()
     }
 
-    /// On the top edge of the touchpad, like on the controller; top center if the touchpad is removed.
+    /// Fills the whole screen behind the controls; can be switched off in Settings.
     private func layoutLightbar() {
-        if config[.touchpad]?.visible == true {
-            let f = frame(for: .touchpad)
-            lightbar.frame = CGRect(x: f.minX + f.width * 0.2, y: f.minY - 1, width: f.width * 0.6, height: 6)
-        } else {
-            lightbar.frame = CGRect(x: area.midX - 60, y: area.minY + 4, width: 120, height: 6)
-        }
+        lightbar.frame = bounds
+        lightbar.isHidden = !LightbarView.isEnabled
     }
 
     override func safeAreaInsetsDidChange() {

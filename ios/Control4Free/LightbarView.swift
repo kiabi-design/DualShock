@@ -1,6 +1,7 @@
 import UIKit
 
-/// The DualShock 4 light bar: a thin glowing strip. It shows the color the PS4 reports for our controller.
+/// The DualShock 4 light bar, drawn as a soft glow from the top of the screen behind the controls.
+/// It shows the color the PS4 reports for our controller.
 final class LightbarView: UIView {
     enum Mode: Equatable {
         case off
@@ -8,25 +9,29 @@ final class LightbarView: UIView {
         case on
     }
 
+    /// Settings switch, on by default.
+    static let enabledKey = "lightbarEnabled"
+    static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
     private var mode = Mode.off
     private var rgb: [Int] = []
     private static let pulseKey = "pulse"
 
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    private var gradient: CAGradientLayer { layer as! CAGradientLayer }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        layer.cornerRadius = 3
-        layer.shadowOffset = .zero
-        layer.shadowRadius = 12
+        // An ellipse centred on the top edge: radius 60% of the width, 100% of the height.
+        gradient.type = .radial
+        gradient.startPoint = CGPoint(x: 0.5, y: 0)
+        gradient.endPoint = CGPoint(x: 1.1, y: 1)
+        gradient.locations = [0, 0.25, 0.55, 1]
         apply()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layer.shadowPath = UIBezierPath(roundedRect: bounds.insetBy(dx: -3, dy: -3), cornerRadius: 6).cgPath
-    }
 
     /// Default colors of controllers 1...4 on a PS4: blue, red, green, pink.
     static func slotColor(_ pad: Int) -> [Int] {
@@ -46,20 +51,18 @@ final class LightbarView: UIView {
         let c = rgb.count >= 3 ? rgb.prefix(3).map { CGFloat(min(max($0, 0), 255)) / 255 } : [0, 0, 0]
         let peak = c.max() ?? 0
         // Black means the light is switched off.
-        guard mode != .off, peak > 0 else {
-            backgroundColor = UIColor(white: 0.5, alpha: 0.25)
-            layer.shadowOpacity = 0
-            alpha = 1
-            return
-        }
+        let lit = mode != .off && peak > 0
         // A real LED still looks bright at low values, a screen does not: lift dim colors.
-        let k = peak.squareRoot() / peak
+        let k = lit ? peak.squareRoot() / peak : 0
         let color = UIColor(red: c[0] * k, green: c[1] * k, blue: c[2] * k, alpha: 1)
-        backgroundColor = color
-        layer.shadowColor = color.cgColor
-        layer.shadowOpacity = 1
-        alpha = 1
-        if mode == .waiting {
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)   // games change the color quickly: no implicit fade
+        let strength: [CGFloat] = lit ? [0.95, 0.65, 0.25, 0.06] : [0, 0, 0, 0]
+        gradient.colors = strength.map { color.withAlphaComponent($0).cgColor }
+        CATransaction.commit()
+
+        if lit && mode == .waiting {
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1
             pulse.toValue = 0.15
