@@ -81,8 +81,8 @@ final class ControllerViewController: UIViewController {
         ])
 
         menuButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .medium)
-        menuButton.setTitleColor(UIColor(white: 1, alpha: 0.75), for: .normal)
-        menuButton.backgroundColor = UIColor(white: 0, alpha: 0.35)
+        menuButton.setTitleColor(Theme.ink(0.75), for: .normal)
+        menuButton.backgroundColor = Theme.shade(0.35)
         menuButton.layer.cornerRadius = 11
         menuButton.contentEdgeInsets = UIEdgeInsets(top: 3, left: 10, bottom: 3, right: 10)
         menuButton.translatesAutoresizingMaskIntoConstraints = false
@@ -312,7 +312,7 @@ final class ControllerViewController: UIViewController {
     // MARK: - Layout templates quick panel
 
     private func buildLayoutPanel() {
-        layoutPanel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        layoutPanel.backgroundColor = Theme.shade(0.78)
         layoutPanel.layer.cornerRadius = 12
         layoutPanel.isHidden = true
         layoutPanel.translatesAutoresizingMaskIntoConstraints = false
@@ -320,18 +320,18 @@ final class ControllerViewController: UIViewController {
         let title = UILabel()
         title.text = tr("Раскладки", "Layouts")
         title.font = .systemFont(ofSize: 14, weight: .semibold)
-        title.textColor = .white
+        title.textColor = Theme.textPrimary
 
         let hint = UILabel()
         hint.text = tr("Нажмите, чтобы выбрать · удерживайте, чтобы переименовать", "Tap to switch · hold to rename")
         hint.font = .systemFont(ofSize: 11, weight: .medium)
-        hint.textColor = UIColor(white: 1, alpha: 0.6)
+        hint.textColor = Theme.ink(0.6)
         hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let done = UIButton(type: .system)
         done.setTitle(tr("Готово", "Done"), for: .normal)
         done.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-        done.setTitleColor(.white, for: .normal)
+        done.setTitleColor(Theme.onAccent, for: .normal)
         done.backgroundColor = Theme.accent
         done.layer.cornerRadius = 8
         done.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
@@ -355,7 +355,7 @@ final class ControllerViewController: UIViewController {
                 b.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
                 b.titleLabel?.numberOfLines = 2
                 b.titleLabel?.textAlignment = .center
-                b.setTitleColor(.white, for: .normal)
+                b.setTitleColor(Theme.textPrimary, for: .normal)
                 b.layer.cornerRadius = 10
                 b.contentEdgeInsets = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
                 b.addTarget(self, action: #selector(layoutPicked(_:)), for: .touchUpInside)
@@ -399,7 +399,8 @@ final class ControllerViewController: UIViewController {
         for b in layoutButtons {
             let active = b.tag == LayoutTemplates.activeIndex
             b.setTitle("\(b.tag + 1) · \(LayoutTemplates.name(b.tag))", for: .normal)
-            b.backgroundColor = active ? Theme.accent : UIColor(white: 1, alpha: 0.14)
+            b.backgroundColor = active ? Theme.accent : Theme.ink(0.14)
+            b.setTitleColor(active ? Theme.onAccent : Theme.textPrimary, for: .normal)
         }
     }
 
@@ -439,7 +440,7 @@ final class ControllerViewController: UIViewController {
     // MARK: - Touch camera quick panel
 
     private func buildCameraPanel() {
-        cameraPanel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        cameraPanel.backgroundColor = Theme.shade(0.78)
         cameraPanel.layer.cornerRadius = 12
         cameraPanel.isHidden = true
         cameraPanel.translatesAutoresizingMaskIntoConstraints = false
@@ -447,22 +448,23 @@ final class ControllerViewController: UIViewController {
         let title = UILabel()
         title.text = tr("Сенсорная камера", "Touch camera")
         title.font = .systemFont(ofSize: 14, weight: .semibold)
-        title.textColor = .white
+        title.textColor = Theme.textPrimary
         title.setContentHuggingPriority(.required, for: .horizontal)
 
         let hint = UILabel()
         hint.text = tr("Ведите пальцем справа: скорость пальца = скорость камеры", "Swipe on the right: finger speed = camera speed")
         hint.font = .systemFont(ofSize: 11, weight: .medium)
-        hint.textColor = UIColor(white: 1, alpha: 0.6)
+        hint.textColor = Theme.ink(0.6)
         hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         cameraSwitch.onTintColor = Theme.accent
+        cameraSwitch.thumbTintColor = Theme.onAccent
         cameraSwitch.addTarget(self, action: #selector(cameraSwitchChanged), for: .valueChanged)
 
         let done = UIButton(type: .system)
         done.setTitle(tr("Готово", "Done"), for: .normal)
         done.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-        done.setTitleColor(.white, for: .normal)
+        done.setTitleColor(Theme.onAccent, for: .normal)
         done.backgroundColor = Theme.accent
         done.layer.cornerRadius = 8
         done.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
@@ -491,10 +493,10 @@ final class ControllerViewController: UIViewController {
             let label = UILabel()
             label.text = spec.title
             label.font = .systemFont(ofSize: 12, weight: .medium)
-            label.textColor = UIColor(white: 1, alpha: 0.85)
+            label.textColor = Theme.ink(0.85)
             let value = UILabel()
             value.font = .systemFont(ofSize: 12, weight: .semibold)
-            value.textColor = .white
+            value.textColor = Theme.textPrimary
             value.textAlignment = .right
             let head = UIStackView(arrangedSubviews: [label, value])
             let slider = UISlider()
@@ -589,7 +591,7 @@ final class ControllerViewController: UIViewController {
     // MARK: - Gyro quick panel
 
     private func buildGyroPanel() {
-        gyroPanel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        gyroPanel.backgroundColor = Theme.shade(0.78)
         gyroPanel.layer.cornerRadius = 12
         gyroPanel.isHidden = true
         gyroPanel.translatesAutoresizingMaskIntoConstraints = false
@@ -598,20 +600,21 @@ final class ControllerViewController: UIViewController {
         let title = UILabel()
         title.text = tr("Гироскоп", "Gyroscope")
         title.font = .systemFont(ofSize: 14, weight: .semibold)
-        title.textColor = .white
+        title.textColor = Theme.textPrimary
         title.setContentHuggingPriority(.required, for: .horizontal)
 
         gyroModeControl.selectedSegmentTintColor = Theme.accent
-        gyroModeControl.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .normal)
-        gyroModeControl.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
+        gyroModeControl.setTitleTextAttributes([.foregroundColor: Theme.textPrimary, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .normal)
+        gyroModeControl.setTitleTextAttributes([.foregroundColor: Theme.onAccent, .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
         gyroModeControl.addTarget(self, action: #selector(gyroModeChanged), for: .valueChanged)
 
         func pill(_ title: String, _ action: Selector, accent: Bool = false) -> UIButton {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-            b.setTitleColor(.white, for: .normal)
-            b.backgroundColor = accent ? Theme.accent : UIColor(white: 1, alpha: 0.14)
+            b.setTitleColor(Theme.textPrimary, for: .normal)
+            b.backgroundColor = accent ? Theme.accent : Theme.ink(0.14)
+            if accent { b.setTitleColor(Theme.onAccent, for: .normal) }
             b.layer.cornerRadius = 8
             b.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
             b.setContentHuggingPriority(.required, for: .horizontal)
@@ -631,9 +634,9 @@ final class ControllerViewController: UIViewController {
             let label = UILabel()
             label.text = name
             label.font = .systemFont(ofSize: 12, weight: .medium)
-            label.textColor = UIColor(white: 1, alpha: 0.85)
+            label.textColor = Theme.ink(0.85)
             value.font = .systemFont(ofSize: 12, weight: .semibold)
-            value.textColor = .white
+            value.textColor = Theme.textPrimary
             value.textAlignment = .right
             let head = UIStackView(arrangedSubviews: [label, value])
             head.axis = .horizontal
@@ -741,9 +744,9 @@ final class ControllerViewController: UIViewController {
 
     private func buildToast() {
         toastLabel.font = .systemFont(ofSize: 13, weight: .semibold)
-        toastLabel.textColor = .white
+        toastLabel.textColor = Theme.textPrimary
         toastLabel.textAlignment = .center
-        toastLabel.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        toastLabel.backgroundColor = Theme.shade(0.78)
         toastLabel.layer.cornerRadius = 14
         toastLabel.clipsToBounds = true
         toastLabel.alpha = 0
@@ -771,7 +774,7 @@ final class ControllerViewController: UIViewController {
     // MARK: - Edit mode
 
     private func buildEditBar() {
-        editBar.backgroundColor = UIColor(white: 0, alpha: 0.78)
+        editBar.backgroundColor = Theme.shade(0.78)
         editBar.layer.cornerRadius = 12
         editBar.isHidden = true
         editBar.translatesAutoresizingMaskIntoConstraints = false
@@ -780,9 +783,9 @@ final class ControllerViewController: UIViewController {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-            b.setTitleColor(.white, for: .normal)
-            b.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
-            b.backgroundColor = UIColor(white: 1, alpha: 0.14)
+            b.setTitleColor(Theme.textPrimary, for: .normal)
+            b.setTitleColor(Theme.ink(0.3), for: .disabled)
+            b.backgroundColor = Theme.ink(0.14)
             b.layer.cornerRadius = 8
             b.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
             b.addTarget(self, action: action, for: .touchUpInside)
@@ -791,18 +794,19 @@ final class ControllerViewController: UIViewController {
 
         let done = small(tr("Готово", "Done"), #selector(doneTapped))
         done.backgroundColor = Theme.accent
+        done.setTitleColor(Theme.onAccent, for: .normal)
         let add = small(tr("Добавить", "Add"), #selector(addTapped))
         let reset = small(tr("Сброс", "Reset"), #selector(resetTapped))
         let flip = small("⇅", #selector(flipTapped))
         let keymap = small("⌨", #selector(keymapTapped))
         let remove = small(tr("Убрать", "Remove"), #selector(removeTapped))
-        remove.setTitleColor(UIColor(red: 1, green: 0.5, blue: 0.5, alpha: 1), for: .normal)
-        remove.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
+        remove.setTitleColor(Theme.destructive, for: .normal)
+        remove.setTitleColor(Theme.ink(0.3), for: .disabled)
         removeButton = remove
         addControl = add
 
         nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        nameLabel.textColor = UIColor(white: 1, alpha: 0.85)
+        nameLabel.textColor = Theme.ink(0.85)
         nameLabel.text = tr("Выберите кнопку", "Pick a control")
         nameLabel.setContentHuggingPriority(.required, for: .horizontal)
 

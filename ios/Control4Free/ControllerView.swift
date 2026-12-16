@@ -524,14 +524,14 @@ final class ShapePanel: UIView {
     init(pad: ControllerView) {
         self.pad = pad
         super.init(frame: CGRect(origin: .zero, size: panelSize))
-        backgroundColor = UIColor(white: 0, alpha: 0.82)
+        backgroundColor = Theme.shade(0.82)
         layer.cornerRadius = 14
         layer.borderWidth = 1
-        layer.borderColor = UIColor(white: 1, alpha: 0.18).cgColor
+        layer.borderColor = Theme.cg(Theme.ink(0.18))
         isHidden = true
 
         titleLabel.font = .systemFont(ofSize: 13, weight: .bold)
-        titleLabel.textColor = .white
+        titleLabel.textColor = Theme.textPrimary
 
         sizeSlider.minimumValue = 0.4
         sizeSlider.maximumValue = 2.6
@@ -551,9 +551,9 @@ final class ShapePanel: UIView {
 
         applyAll.setTitle(tr("Эта форма — всем кнопкам", "Use this shape for all"), for: .normal)
         applyAll.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        applyAll.setTitleColor(.white, for: .normal)
-        applyAll.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
-        applyAll.backgroundColor = UIColor(white: 1, alpha: 0.14)
+        applyAll.setTitleColor(Theme.textPrimary, for: .normal)
+        applyAll.setTitleColor(Theme.ink(0.3), for: .disabled)
+        applyAll.backgroundColor = Theme.ink(0.14)
         applyAll.layer.cornerRadius = 8
         applyAll.heightAnchor.constraint(equalToConstant: 30).isActive = true
         applyAll.addTarget(self, action: #selector(applyAllTapped), for: .touchUpInside)
@@ -583,9 +583,9 @@ final class ShapePanel: UIView {
         let label = UILabel()
         label.text = name
         label.font = .systemFont(ofSize: 12, weight: .medium)
-        label.textColor = UIColor(white: 1, alpha: 0.85)
+        label.textColor = Theme.ink(0.85)
         value.font = .systemFont(ofSize: 12, weight: .semibold)
-        value.textColor = .white
+        value.textColor = Theme.textPrimary
         value.textAlignment = .right
         value.setContentHuggingPriority(.required, for: .horizontal)
         let head = UIStackView(arrangedSubviews: [label, value])
