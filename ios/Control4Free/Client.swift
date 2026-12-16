@@ -67,6 +67,10 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
     private var pending: [Int: (Any?, RPCError?) -> Void] = [:]
     private var claimInFlight = false
     private var latencyEnabled = false
+    /// Consecutive failed attempts since the last good connection (drives the reconnect back-off).
+    private var reconnectAttempts = 0
+    /// Tries made to get our controller back after a reconnect.
+    private var reclaimAttempts = 0
 
     // Input state
     private var desired = PadState()
@@ -121,6 +125,39 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
             } else {
                 if error?.code == 409 || error?.code == 503 { self.wantedPad = nil }
                 completion?(error?.message ?? tr("Не удалось занять контроллер", "Couldn't claim the controller"))
+            }
+        }
+    }
+
+    /// After a reconnect the PS4 may still hold the controller for our previous (dead) connection and answer
+    /// 409/503 for a few seconds. Giving up on the first answer would silently stop all input while the screen
+    /// still says "connected", so the claim is retried for ~12 s before the controller is reported as lost.
+    private func reclaimWantedPad() {
+        guard let pad = wantedPad else { return }
+        reclaimAttempts = 0
+        claimInFlight = true   // stays true for the whole retry period: status updates must not drop the pad meanwhile
+        attemptReclaim(pad, token: serial)
+    }
+
+    private func attemptReclaim(_ pad: Int, token: Int) {
+        guard token == serial, wantedPad == pad else { claimInFlight = false; return }
+        request("claim", [pad]) { [weak self] result, error in
+            guard let self = self, token == self.serial, self.wantedPad == pad else { return }
+            if let result = result {
+                self.claimInFlight = false
+                self.reclaimAttempts = 0
+                self.handleStatus(result)
+                return
+            }
+            if self.reclaimAttempts < 12 {
+                self.reclaimAttempts += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                    self?.attemptReclaim(pad, token: token)
+                }
+            } else {
+                self.claimInFlight = false
+                self.wantedPad = nil
+                self.onPadLost?()
             }
         }
     }
@@ -360,7 +397,10 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
             didInitialGet = false // Re-establish session on reconnect
             setState(.reconnecting)
             let token = serial
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            // 1.5 s, 2 s, 2.5 s ... up to 5 s: quick recovery from a blip, no hammering when the PS4 is gone.
+            let delay = min(5.0, 1.5 + 0.5 * Double(reconnectAttempts))
+            reconnectAttempts += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self, token == self.serial else { return }
                 self.openPeer()
             }
@@ -391,6 +431,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         guard !ready else { return }
         ready = true
         everConnected = true
+        reconnectAttempts = 0
         openTimeout?.cancel()
         lastRx = now
         lastSend = 0
@@ -409,7 +450,7 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
         let t = Timer(timeInterval: 0.008, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
-        if let pad = wantedPad { claim(pad) }
+        if wantedPad != nil { reclaimWantedPad() }
     }
 
     // MARK: - Sending

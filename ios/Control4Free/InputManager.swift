@@ -1154,8 +1154,8 @@ final class InputManager {
         // Merge mouse: OR buttons, take analog (right stick)
         merged.buttons |= mouseInput.buttons
         if mouseInput.rx != 128 || mouseInput.ry != 128 {
-            merged.rx = mouseInput.rx
-            merged.ry = mouseInput.ry
+            merged.rx = camX(mouseInput.rx)
+            merged.ry = camY(mouseInput.ry)
         }
         merged.l2 = max(merged.l2, mouseInput.l2)
         merged.r2 = max(merged.r2, mouseInput.r2)
@@ -1166,8 +1166,8 @@ final class InputManager {
                 || touchInput.rx != 128 || touchInput.ry != 128
                 || mouseInput.rx != 128 || mouseInput.ry != 128
             if !rightInUse {
-                merged.rx = gamepadGyroInput.lx
-                merged.ry = gamepadGyroInput.ly
+                merged.rx = camX(gamepadGyroInput.lx)
+                merged.ry = camY(gamepadGyroInput.ly)
             }
         }
 
@@ -1191,8 +1191,8 @@ final class InputManager {
                     || touchInput.rx != 128 || touchInput.ry != 128
                     || mouseInput.rx != 128 || mouseInput.ry != 128
                 if !inUse {
-                    merged.rx = gyroSteeringInput.lx
-                    merged.ry = gyroSteeringInput.ly
+                    merged.rx = camX(gyroSteeringInput.lx)
+                    merged.ry = camY(gyroSteeringInput.ly)
                 }
             }
         }
@@ -1201,18 +1201,19 @@ final class InputManager {
         // custom bit made the PS4 side answer with an error notice.
         merged.buttons &= ~Kind.gyroToggle.bit
 
-        // Touch camera: its deflection is summed with whatever else drives the right stick
+        // Touch camera (swipe to look): its deflection is summed with whatever else drives the right stick
         if swipeRX != 128 || swipeRY != 128 {
-            merged.rx = min(255, max(0, merged.rx + (swipeRX - 128)))
-            merged.ry = min(255, max(0, merged.ry + (swipeRY - 128)))
+            merged.rx = clamp255(merged.rx + (camX(swipeRX) - 128))
+            merged.ry = clamp255(merged.ry + (camY(swipeRY) - 128))
         }
-
-        // Global camera inversion for everything that drives the right stick
-        if _cameraInvertX { merged.rx = min(255, max(0, 256 - merged.rx)) }
-        if _cameraInvertY { merged.ry = min(255, max(0, 256 - merged.ry)) }
 
         onMergedInput?(merged)
     }
 
     private func clamp255(_ v: Int) -> Int { min(max(v, 0), 255) }
+
+    /// Camera inversion applies only to sources that *aim* the camera (gyro, mouse, swipe-to-look).
+    /// The on-screen stick and a physical gamepad stick are passed through untouched, so "up" is always up.
+    private func camX(_ v: Int) -> Int { _cameraInvertX ? clamp255(256 - v) : v }
+    private func camY(_ v: Int) -> Int { _cameraInvertY ? clamp255(256 - v) : v }
 }

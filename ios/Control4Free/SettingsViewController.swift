@@ -30,6 +30,8 @@ private enum PageText {
 final class SettingsViewController: UIViewController, UIGestureRecognizerDelegate {
     private unowned let app: AppController
     private let page: SettingsPage
+    /// Opened from inside a game: "back" returns to the running game instead of disconnecting.
+    private let returnToGame: Bool
     private let inputManager = InputManager.shared
 
     // UI
@@ -53,16 +55,17 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
     // RTT from PS4Client
     private var rtt: Int?
 
-    init(app: AppController, page: SettingsPage = .root) {
+    init(app: AppController, page: SettingsPage = .root, returnToGame: Bool = false) {
         self.app = app
         self.page = page
+        self.returnToGame = returnToGame
         super.init(nibName: nil, bundle: nil)
     }
 
     /// Settings live inside a navigation controller (its bar is hidden, the pages have their own top bar),
     /// which gives the swipe-from-the-edge "back" gesture between pages.
-    static func makeHost(app: AppController) -> UIViewController {
-        let nav = UINavigationController(rootViewController: SettingsViewController(app: app))
+    static func makeHost(app: AppController, returnToGame: Bool = false) -> UIViewController {
+        let nav = UINavigationController(rootViewController: SettingsViewController(app: app, returnToGame: returnToGame))
         nav.setNavigationBarHidden(true, animated: false)
         nav.view.backgroundColor = Theme.background
         return nav
@@ -205,7 +208,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         let backBtn = UIButton(type: .system)
         backBtn.setTitle("‹ " + (page == .root ? tr("Назад", "Back") : SettingsPage.root.title), for: .normal)
         backBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        backBtn.setTitleColor(Theme.onAccent, for: .normal)
+        backBtn.setTitleColor(.white, for: .normal)
         backBtn.backgroundColor = Theme.accent
         backBtn.layer.cornerRadius = 20
         backBtn.contentEdgeInsets = UIEdgeInsets(top: 7, left: 14, bottom: 7, right: 14)
@@ -398,11 +401,11 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         ])
         refreshTouchCameraRows()
         addSection(tr("Камера", "Camera"), rows: [
-            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия камеры по вертикали", "Invert camera vertically"), subtitle: tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"), key: "cameraInvertY", defaultOn: false, onChange: { [weak self] isOn in
+            makeSwitchRow(icon: "arrow.up.and.down", title: tr("Инверсия камеры по вертикали", "Invert camera vertically"), subtitle: tr("Для гироскопа, мыши и сенсорной камеры (экранный стик не затрагивается)", "For gyro, mouse and touch camera (the on-screen stick is not affected)"), key: "cameraInvertY", defaultOn: false, onChange: { [weak self] isOn in
                 guard let self = self else { return }
                 self.inputManager.setCameraInvert(x: self.inputManager.cameraInvertX, y: isOn)
             }),
-            makeSwitchRow(icon: "arrow.left.and.right", title: tr("Инверсия камеры по горизонтали", "Invert camera horizontally"), subtitle: tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"), key: "cameraInvertX", defaultOn: false, onChange: { [weak self] isOn in
+            makeSwitchRow(icon: "arrow.left.and.right", title: tr("Инверсия камеры по горизонтали", "Invert camera horizontally"), subtitle: tr("Для гироскопа, мыши и сенсорной камеры (экранный стик не затрагивается)", "For gyro, mouse and touch camera (the on-screen stick is not affected)"), key: "cameraInvertX", defaultOn: false, onChange: { [weak self] isOn in
                 guard let self = self else { return }
                 self.inputManager.setCameraInvert(x: isOn, y: self.inputManager.cameraInvertY)
             }),
@@ -459,18 +462,6 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
     }
 
     private func buildGeneralSections() {
-        addSection(tr("Оформление", "Appearance"), rows: [
-            makeSelectRow(icon: "circle.lefthalf.filled", title: tr("Тема", "Theme"),
-                          options: [tr("Чёрная", "Black"), tr("Белая", "White")],
-                          selectedIndex: AppTheme.current == .dark ? 0 : 1) { [weak self] index in
-                AppTheme.set(index == 0 ? .dark : .light)
-                // The window switched its style; rebuild the open pages so borders and shadows follow too
-                DispatchQueue.main.async {
-                    self?.rebuildAllPages()
-                    self?.showToast(tr("Тема изменена", "Theme changed"))
-                }
-            },
-        ])
         let languages = AppLanguage.allCases
         addSection(tr("Язык", "Language"), rows: [
             makeSelectRow(icon: "globe", title: tr("Язык интерфейса", "Interface Language"),
@@ -705,7 +696,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
 
     @objc private func backTapped() {
         if page == .root {
-            app.showConnect(autoConnect: false)
+            if returnToGame { app.returnToGame() } else { app.showConnect(autoConnect: false) }
         } else {
             navigationController?.popViewController(animated: true)
         }
@@ -720,7 +711,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         case 23: target = .devices
         default: target = .general
         }
-        navigationController?.pushViewController(SettingsViewController(app: app, page: target), animated: true)
+        navigationController?.pushViewController(SettingsViewController(app: app, page: target, returnToGame: returnToGame), animated: true)
     }
 
     /// Language and "Reset all" change texts/values on every page that is already open.
@@ -1553,7 +1544,7 @@ private final class CustomSwitch: UIControl {
         track.translatesAutoresizingMaskIntoConstraints = false
         addSubview(track)
 
-        thumb.backgroundColor = Theme.onAccent
+        thumb.backgroundColor = .white
         thumb.layer.cornerRadius = 10
         thumb.layer.shadowColor = UIColor.black.cgColor
         thumb.layer.shadowRadius = 2
@@ -1635,15 +1626,15 @@ private final class CustomSlider: UIControl {
         fill.isUserInteractionEnabled = false
         thumb.isUserInteractionEnabled = false
 
-        track.backgroundColor = Theme.ink(0.18)
+        track.backgroundColor = UIColor(white: 1, alpha: 0.18)
         track.layer.cornerRadius = 2
         addSubview(track)
 
-        fill.backgroundColor = Theme.ink(0.55)
+        fill.backgroundColor = Theme.accent
         fill.layer.cornerRadius = 2
         addSubview(fill)
 
-        thumb.backgroundColor = Theme.accent
+        thumb.backgroundColor = .white
         thumb.layer.cornerRadius = thumbSize / 2
         thumb.layer.shadowColor = UIColor.black.cgColor
         thumb.layer.shadowRadius = 3
@@ -1786,6 +1777,19 @@ private final class CustomSelect: UIControl {
 
 // MARK: - Theme Extension
 
+private extension Theme {
+    // Use app's blue theme colors instead of grayscale
+    static var surface: UIColor { UIColor(red: 10/255, green: 20/255, blue: 50/255, alpha: 1) }
+    static var surfaceElevated: UIColor { UIColor(red: 15/255, green: 30/255, blue: 65/255, alpha: 1) }
+    static var surfaceHighlight: UIColor { UIColor(red: 25/255, green: 45/255, blue: 85/255, alpha: 1) }
+    static var border: CGColor { UIColor(white: 1, alpha: 0.12).cgColor }
+    static var textPrimary: UIColor { .white }
+    static var textSecondary: UIColor { UIColor(white: 1, alpha: 0.7) }
+    static var textTertiary: UIColor { UIColor(white: 1, alpha: 0.45) }
+    static var switchOff: UIColor { UIColor(red: 30/255, green: 50/255, blue: 80/255, alpha: 1) }
+    static var destructive: UIColor { UIColor(red: 1, green: 0.4, blue: 0.4, alpha: 1) }
+}
+
 // MARK: - LayoutEditorViewController
 
 private final class LayoutEditorViewController: UIViewController {
@@ -1833,7 +1837,7 @@ private final class LayoutEditorViewController: UIViewController {
     @objc private func closeTapped() { dismiss(animated: true) }
 
     private func buildEditBar() {
-        editBar.backgroundColor = Theme.shade(0.78)
+        editBar.backgroundColor = UIColor(white: 0, alpha: 0.78)
         editBar.layer.cornerRadius = 12
         editBar.isHidden = true
         editBar.translatesAutoresizingMaskIntoConstraints = false
@@ -1842,9 +1846,9 @@ private final class LayoutEditorViewController: UIViewController {
             let b = UIButton(type: .system)
             b.setTitle(title, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-            b.setTitleColor(Theme.textPrimary, for: .normal)
-            b.setTitleColor(Theme.ink(0.3), for: .disabled)
-            b.backgroundColor = Theme.ink(0.14)
+            b.setTitleColor(.white, for: .normal)
+            b.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
+            b.backgroundColor = UIColor(white: 1, alpha: 0.14)
             b.layer.cornerRadius = 8
             b.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
             b.addTarget(self, action: action, for: .touchUpInside)
@@ -1853,18 +1857,17 @@ private final class LayoutEditorViewController: UIViewController {
 
         let done = small(tr("Готово", "Done"), #selector(doneTapped))
         done.backgroundColor = Theme.accent
-        done.setTitleColor(Theme.onAccent, for: .normal)
         let add = small(tr("Добавить", "Add"), #selector(addTapped))
         let reset = small(tr("Сброс", "Reset"), #selector(resetTapped))
         let flip = small("⇅", #selector(flipTapped))
         let remove = small(tr("Убрать", "Remove"), #selector(removeTapped))
-        remove.setTitleColor(Theme.destructive, for: .normal)
-        remove.setTitleColor(Theme.ink(0.3), for: .disabled)
+        remove.setTitleColor(UIColor(red: 1, green: 0.5, blue: 0.5, alpha: 1), for: .normal)
+        remove.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
         removeButton = remove
         addControl = add
 
         nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        nameLabel.textColor = Theme.ink(0.85)
+        nameLabel.textColor = UIColor(white: 1, alpha: 0.85)
         nameLabel.text = tr("Выберите кнопку", "Pick a control")
         nameLabel.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -1987,7 +1990,7 @@ private final class GamepadTestViewController: UIViewController {
         )
 
         label.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
-        label.textColor = Theme.ink(0.9)
+        label.textColor = UIColor(white: 1, alpha: 0.9)
         label.numberOfLines = 0
         label.textAlignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -2059,7 +2062,7 @@ private final class KeyboardTestViewController: UIViewController {
         )
 
         label.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
-        label.textColor = Theme.ink(0.9)
+        label.textColor = UIColor(white: 1, alpha: 0.9)
         label.numberOfLines = 0
         label.textAlignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -2111,7 +2114,7 @@ private final class MouseTestViewController: UIViewController {
         )
 
         label.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
-        label.textColor = Theme.ink(0.9)
+        label.textColor = UIColor(white: 1, alpha: 0.9)
         label.numberOfLines = 0
         label.textAlignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false

@@ -60,6 +60,8 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
             refresh()
             editGestures.forEach { $0.isEnabled = isEditing }
             elements.values.forEach { $0.editing = isEditing }
+            // Fingers that are down when edit mode starts would never be released (touchesEnded is ignored while editing).
+            if isEditing { cancelAllTouches() }
             select(nil)
         }
     }
@@ -303,6 +305,15 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    /// Releases every virtual button, stick and touch (screen change, edit mode, app going inactive).
+    /// The neutral state is sent to the PS4 at once, so nothing stays pressed.
+    func cancelAllTouches() {
+        stopCamera()
+        tracks.removeAll()
+        tapClickUntil = 0
+        refresh()
+    }
+
     private func refresh() {
         var pressed = Set<Kind>()
         var sticks: [Kind: CGPoint] = [:]
@@ -513,14 +524,14 @@ final class ShapePanel: UIView {
     init(pad: ControllerView) {
         self.pad = pad
         super.init(frame: CGRect(origin: .zero, size: panelSize))
-        backgroundColor = Theme.shade(0.82)
+        backgroundColor = UIColor(white: 0, alpha: 0.82)
         layer.cornerRadius = 14
         layer.borderWidth = 1
-        layer.borderColor = Theme.cg(Theme.ink(0.18))
+        layer.borderColor = UIColor(white: 1, alpha: 0.18).cgColor
         isHidden = true
 
         titleLabel.font = .systemFont(ofSize: 13, weight: .bold)
-        titleLabel.textColor = Theme.textPrimary
+        titleLabel.textColor = .white
 
         sizeSlider.minimumValue = 0.4
         sizeSlider.maximumValue = 2.6
@@ -540,9 +551,9 @@ final class ShapePanel: UIView {
 
         applyAll.setTitle(tr("Эта форма — всем кнопкам", "Use this shape for all"), for: .normal)
         applyAll.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        applyAll.setTitleColor(Theme.textPrimary, for: .normal)
-        applyAll.setTitleColor(Theme.ink(0.3), for: .disabled)
-        applyAll.backgroundColor = Theme.ink(0.14)
+        applyAll.setTitleColor(.white, for: .normal)
+        applyAll.setTitleColor(UIColor(white: 1, alpha: 0.3), for: .disabled)
+        applyAll.backgroundColor = UIColor(white: 1, alpha: 0.14)
         applyAll.layer.cornerRadius = 8
         applyAll.heightAnchor.constraint(equalToConstant: 30).isActive = true
         applyAll.addTarget(self, action: #selector(applyAllTapped), for: .touchUpInside)
@@ -572,9 +583,9 @@ final class ShapePanel: UIView {
         let label = UILabel()
         label.text = name
         label.font = .systemFont(ofSize: 12, weight: .medium)
-        label.textColor = Theme.ink(0.85)
+        label.textColor = UIColor(white: 1, alpha: 0.85)
         value.font = .systemFont(ofSize: 12, weight: .semibold)
-        value.textColor = Theme.textPrimary
+        value.textColor = .white
         value.textAlignment = .right
         value.setContentHuggingPriority(.required, for: .horizontal)
         let head = UIStackView(arrangedSubviews: [label, value])
