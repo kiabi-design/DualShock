@@ -207,7 +207,28 @@ final class ControllerViewController: UIViewController {
 
     // MARK: - Status and rumble
 
+    private func updateLightbar() {
+        let wanted = client.wantedPad
+        let info = client.pads.first(where: { $0.pad == wanted })
+        var rgb = info?.light ?? info?.color ?? []
+        if rgb.isEmpty, let wanted = wanted { rgb = LightbarView.slotColor(wanted) }
+
+        switch client.state {
+        case .connected:
+            switch info?.state {
+            case "ready", "paused": pad.lightbar.show(.on, rgb: rgb)
+            case "error", nil: pad.lightbar.show(.off, rgb: [])
+            default: pad.lightbar.show(.waiting, rgb: rgb)
+            }
+        case .connecting, .reconnecting:
+            pad.lightbar.show(.waiting, rgb: rgb.isEmpty ? [255, 255, 255] : rgb)
+        default:
+            pad.lightbar.show(.off, rgb: [])
+        }
+    }
+
     private func updateStatus() {
+        updateLightbar()
         var text: String
         switch client.state {
         case .connected:

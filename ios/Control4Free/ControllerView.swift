@@ -50,6 +50,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     /// Elements drawn as active without a finger on them (the GYRO toggle while gyro steering is on).
     var latchedKinds: Set<Kind> = [] { didSet { refresh() } }
     private var editGestures: [UIGestureRecognizer] = []
+    let lightbar = LightbarView()
     private var pinchStartScale: CGFloat = 1
 
     var isEditing = false {
@@ -83,6 +84,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
             elements[kind] = v
             addSubview(v)
         }
+        addSubview(lightbar)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
@@ -135,7 +137,18 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
             v.roundness = layout?.roundness(for: kind) ?? (kind.defaultRound ? 1 : 0.45)
             v.setNeedsDisplay()
         }
+        layoutLightbar()
         onSelectedFrameChange?()
+    }
+
+    /// On the top edge of the touchpad, like on the controller; top center if the touchpad is removed.
+    private func layoutLightbar() {
+        if config[.touchpad]?.visible == true {
+            let f = frame(for: .touchpad)
+            lightbar.frame = CGRect(x: f.minX + f.width * 0.2, y: f.minY - 1, width: f.width * 0.6, height: 6)
+        } else {
+            lightbar.frame = CGRect(x: area.midX - 60, y: area.minY + 4, width: 120, height: 6)
+        }
     }
 
     override func safeAreaInsetsDidChange() {
