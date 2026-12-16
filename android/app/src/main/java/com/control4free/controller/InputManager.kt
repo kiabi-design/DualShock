@@ -1132,8 +1132,8 @@ object InputManager {
         // Merge mouse: OR buttons, take analog (right stick)
         merged.buttons = merged.buttons or mouseInputState.buttons
         if (mouseInputState.rx != 128 || mouseInputState.ry != 128) {
-            merged.rx = mouseInputState.rx
-            merged.ry = mouseInputState.ry
+            merged.rx = camX(mouseInputState.rx)
+            merged.ry = camY(mouseInputState.ry)
         }
         merged.l2 = max(merged.l2, mouseInputState.l2)
         merged.r2 = max(merged.r2, mouseInputState.r2)
@@ -1144,8 +1144,8 @@ object InputManager {
                 touchInput.rx != 128 || touchInput.ry != 128 ||
                 mouseInputState.rx != 128 || mouseInputState.ry != 128
             if (!rightInUse) {
-                merged.rx = gamepadGyroInput.lx
-                merged.ry = gamepadGyroInput.ly
+                merged.rx = camX(gamepadGyroInput.lx)
+                merged.ry = camY(gamepadGyroInput.ly)
             }
         }
 
@@ -1170,8 +1170,8 @@ object InputManager {
                         touchInput.rx != 128 || touchInput.ry != 128 ||
                         mouseInputState.rx != 128 || mouseInputState.ry != 128
                     if (!inUse) {
-                        merged.rx = gyroSteeringInput.lx
-                        merged.ry = gyroSteeringInput.ly
+                        merged.rx = camX(gyroSteeringInput.lx)
+                        merged.ry = camY(gyroSteeringInput.ly)
                     }
                 }
             }
@@ -1181,14 +1181,15 @@ object InputManager {
         // custom bit made the PS4 side answer with an error notice.
         merged.buttons = merged.buttons and Kind.GYRO_TOGGLE.bit.inv()
 
-        // Global camera inversion for everything that drives the right stick
-        if (_cameraInvertX) merged.rx = min(255, max(0, 256 - merged.rx))
-        if (_cameraInvertY) merged.ry = min(255, max(0, 256 - merged.ry))
-
         onMergedInput?.invoke(merged)
     }
 
     private fun clamp255(v: Int): Int = min(max(v, 0), 255)
+
+    /** Camera inversion applies only to sources that aim the camera (gyro, mouse). The on-screen stick and a
+     *  physical gamepad stick are passed through untouched, so "up" is always up. */
+    private fun camX(v: Int): Int = if (_cameraInvertX) clamp255(256 - v) else v
+    private fun camY(v: Int): Int = if (_cameraInvertY) clamp255(256 - v) else v
 
     // MARK: - Input test screen
 

@@ -117,7 +117,7 @@ fun SettingsScreen(app: AppController) {
     }
 
     fun back() {
-        if (stack.size > 1) stack = stack.dropLast(1) else app.showConnect(autoConnect = false)
+        if (stack.size > 1) stack = stack.dropLast(1) else app.closeSettings()
     }
     BackHandler { back() }
 
@@ -165,13 +165,13 @@ fun SettingsScreen(app: AppController) {
                 SettingsPage.CONTROLS -> {
                     SettingsSection(tr("Камера", "Camera")) {
                         SwitchRow(tr("Инверсия камеры по вертикали", "Invert camera vertically"),
-                            tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"),
+                            tr("Для гироскопа и мыши (экранный стик не затрагивается)", "For gyro and mouse (the on-screen stick is not affected)"),
                             "cameraInvertY", false, Icons.Filled.SwapVert, resetVersion) { on ->
                             inputManager.setCameraInvert(x = inputManager.cameraInvertX, y = on)
                         }
                         RowDivider()
                         SwitchRow(tr("Инверсия камеры по горизонтали", "Invert camera horizontally"),
-                            tr("Для гироскопа, мыши и стика камеры", "For gyro, mouse and the camera stick"),
+                            tr("Для гироскопа и мыши (экранный стик не затрагивается)", "For gyro and mouse (the on-screen stick is not affected)"),
                             "cameraInvertX", false, Icons.Filled.SwapHoriz, resetVersion) { on ->
                             inputManager.setCameraInvert(x = on, y = inputManager.cameraInvertY)
                         }

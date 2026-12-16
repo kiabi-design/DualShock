@@ -23,6 +23,9 @@ class AppController(context: Context) {
     var screen: Screen by mutableStateOf<Screen>(Screen.Connect(autoConnect = true))
         private set
 
+    /** True while Settings are open on top of a running game: "back" returns to the game, the PS4 link stays up. */
+    private var settingsFromGame = false
+
     /** A modal screen (layout editor) can force landscape while the main screen is portrait. */
     var forceLandscape: Boolean by mutableStateOf(false)
 
@@ -32,12 +35,25 @@ class AppController(context: Context) {
     }
 
     fun showConnect(autoConnect: Boolean = true) {
+        settingsFromGame = false
         client.disconnect()
         swap(Screen.Connect(autoConnect))
     }
 
-    fun showPads() = swap(Screen.Pads)
-    fun showController() = swap(Screen.Controller)
+    fun showPads() { settingsFromGame = false; swap(Screen.Pads) }
+    fun showController() { settingsFromGame = false; swap(Screen.Controller) }
     fun showSettings() = swap(Screen.Settings)
+
+    /** Opens the full Settings from inside a game WITHOUT touching the PS4 connection. */
+    fun openSettingsFromGame() {
+        settingsFromGame = true
+        swap(Screen.Settings)
+    }
+
+    /** Back from Settings: to the running game if they were opened from it, otherwise to the connect screen. */
+    fun closeSettings() {
+        if (settingsFromGame) { settingsFromGame = false; swap(Screen.Controller) }
+        else showConnect(autoConnect = false)
+    }
     fun showPreview() = swap(Screen.Preview)
 }

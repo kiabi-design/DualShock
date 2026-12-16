@@ -41,6 +41,7 @@ import com.control4free.controller.InputManager
 import com.control4free.controller.Kind
 import com.control4free.controller.LayoutStore
 import com.control4free.controller.PS4Client
+import com.control4free.controller.PadState
 import com.control4free.controller.Prefs
 import com.control4free.controller.tr
 
@@ -69,7 +70,6 @@ fun ControllerScreen(app: AppController) {
     var alertText by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
-        com.control4free.controller.NetworkBinder.holdLowLatency(ctx)
         val layoutListener: () -> Unit = { holder[0]?.reloadLayout() }
         LayoutStore.listeners.add(layoutListener)
 
@@ -105,7 +105,9 @@ fun ControllerScreen(app: AppController) {
         client.onNotice = { text -> if (alertText == null && !padLost) alertText = text }
 
         onDispose {
-            com.control4free.controller.NetworkBinder.releaseLowLatency()
+            // Leaving this screen (Settings, controller change...): lift every virtual finger so the PS4 gets a
+            // neutral state. The connection itself is not touched here.
+            InputManager.updateTouchInput(PadState())
             LayoutStore.listeners.remove(layoutListener)
             InputManager.onGyroSteeringChange = null
             InputManager.onMergedInput = null
@@ -243,6 +245,7 @@ fun ControllerScreen(app: AppController) {
                 AlertAction(tr("Калибровать гироскоп", "Calibrate gyroscope")) { calibrateGyro() },
                 AlertAction(hapticsTitle) { Prefs.putBool("tapHaptics", !Prefs.bool("tapHaptics", true)) },
                 AlertAction(tr("Назначение клавиш", "Assigned keys")) { keymapOpen = true },
+                AlertAction(tr("Настройки", "Settings")) { app.openSettingsFromGame() },
                 AlertAction(tr("Сменить контроллер", "Change controller")) {
                     client.wantedPad?.let { client.leave(it) }
                     app.showPads()

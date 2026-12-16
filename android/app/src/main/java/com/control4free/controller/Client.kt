@@ -108,7 +108,6 @@ class PS4Client(context: Context) {
     /** Bumped whenever a peer is created or torn down; stale callbacks compare against it. */
     private var serial = 0
     private var everConnected = false
-    private var retryAttempt = 0
     private var ready = false
     private var openTimeout: Runnable? = null
     private var ticking = false
@@ -128,7 +127,13 @@ class PS4Client(context: Context) {
     private var lastSend = 0.0
     private var lastRx = 0.0
     private var lastProbe = 0.0
+    private var lastTick = 0.0
+    private var rttSmoothed = 0.0
     private var probeSeq = 0
+    /** Consecutive failed attempts since the last good connection (drives the reconnect back-off). */
+    private var reconnectAttempts = 0
+    /** Tries made to get our controller back after a reconnect. */
+    private var reclaimAttempts = 0
 
     private val epoch = SystemClock.elapsedRealtimeNanos()
 
@@ -162,19 +167,6 @@ class PS4Client(context: Context) {
     }
 
     fun disconnect() {
-        // Release the controller first, otherwise the PS4 keeps it "busy" for other devices until its own timeout.
-        val leaving = wantedPad
-        if (leaving != null && ready) {
-            send(json(null, "leave", listOf(leaving)), control)
-            val token = serial
-            main.postDelayed({ if (token == serial) closePeer() }, 200)
-            everConnected = false
-            didInitialGet = false
-            wantedPad = null
-            pads = emptyList()
-            setState(State.Idle)
-            return
-        }
         closePeer()
         everConnected = false
         didInitialGet = false
@@ -196,6 +188,39 @@ class PS4Client(context: Context) {
                 if (error?.code == 409 || error?.code == 503) wantedPad = null
                 val message = error?.message
                 completion?.invoke(if (message.isNullOrEmpty()) tr("Не удалось занять контроллер", "Couldn't claim the controller") else message)
+            }
+        }
+    }
+
+    /**
+     * After a reconnect the PS4 may still hold the controller for our previous (dead) connection and answer
+     * 409/503 for a few seconds. Giving up on the first answer would silently stop all input while the screen
+     * still says "connected", so the claim is retried for ~12 s before the controller is reported as lost.
+     */
+    private fun reclaimWantedPad() {
+        val pad = wantedPad ?: return
+        reclaimAttempts = 0
+        claimInFlight = true // stays true for the whole retry period: status updates must not drop the pad meanwhile
+        attemptReclaim(pad, serial)
+    }
+
+    private fun attemptReclaim(pad: Int, token: Int) {
+        if (token != serial || wantedPad != pad) { claimInFlight = false; return }
+        request("claim", listOf(pad)) { result, _ ->
+            if (token != serial || wantedPad != pad) return@request
+            if (result != null) {
+                claimInFlight = false
+                reclaimAttempts = 0
+                handleStatus(result)
+                return@request
+            }
+            if (reclaimAttempts < 12) {
+                reclaimAttempts += 1
+                main.postDelayed({ attemptReclaim(pad, token) }, 1000)
+            } else {
+                claimInFlight = false
+                wantedPad = null
+                onPadLost?.invoke()
             }
         }
     }
@@ -277,10 +302,6 @@ class PS4Client(context: Context) {
         val factory = factory(appContext)
         val config = PeerConnection.RTCConfiguration(emptyList()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-            // Stay on the LAN: never use mobile data and don't re-gather (and drop) on every network change.
-            candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.LOW_COST
-            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
-            disableIpv6 = true
         }
         // PS4 uses ICE-lite: it provides its host candidate in the answer. No STUN / TURN servers (protocol.md).
 
@@ -481,11 +502,9 @@ class PS4Client(context: Context) {
             didInitialGet = false // Re-establish session on reconnect
             setState(State.Reconnecting)
             val retryToken = serial
-            // Exponential backoff with jitter: several phones retrying in lockstep every 1.5 s would keep
-            // flooding the console's single UDP port and prevent anyone from reconnecting.
-            val base = minOf(1500L shl minOf(retryAttempt, 3), 10_000L)
-            retryAttempt += 1
-            val delay = base + (Math.random() * 700).toLong()
+            // 1.5 s, 2 s, 2.5 s ... up to 5 s: quick recovery from a blip, no hammering when the PS4 is gone.
+            val delay = minOf(5000L, 1500L + 500L * reconnectAttempts)
+            reconnectAttempts += 1
             main.postDelayed({
                 if (retryToken != serial) return@postDelayed
                 openPeer()
@@ -525,12 +544,14 @@ class PS4Client(context: Context) {
         if (ready) return
         ready = true
         everConnected = true
-        retryAttempt = 0
+        reconnectAttempts = 0
         openTimeout?.let { main.removeCallbacks(it) }
         openTimeout = null
         lastRx = now
         lastSend = 0.0
         lastProbe = 0.0
+        lastTick = 0.0
+        rttSmoothed = 0.0
         inputSeq = 0
         history.clear()
         lastButtons = 0
@@ -544,12 +565,7 @@ class PS4Client(context: Context) {
         ticking = true
         main.removeCallbacks(tickRunnable)
         main.postDelayed(tickRunnable, 8)
-        wantedPad?.let { pad ->
-            claim(pad) { error ->
-                // Another device took the slot while we were reconnecting: say so instead of staying silently dead.
-                if (error != null && wantedPad == null) onPadLost?.invoke()
-            }
-        }
+        if (wantedPad != null) reclaimWantedPad()
     }
 
     // MARK: - Sending
@@ -584,8 +600,14 @@ class PS4Client(context: Context) {
         val pad = wantedPad
         val channel = input
         if (!ready || pad == null || channel == null || channel.state() != DataChannel.State.OPEN) return
-        inputSeq += 1
         val s = desired
+        // Wi-Fi is backed up: sending more analog frames would only add delay. Skip them, the next tick carries
+        // the newest state. Button edges always go out.
+        if (s.buttons == lastButtons && channel.bufferedAmount() > 2048) {
+            dirty = true
+            return
+        }
+        inputSeq += 1
         val params = ArrayList<Int>()
         params.addAll(listOf(pad, inputSeq, s.buttons, s.lx, s.ly, s.rx, s.ry, s.l2, s.r2, s.touches.size))
         for (t in s.touches) params.addAll(listOf(t.id, t.x, t.y))
@@ -602,29 +624,34 @@ class PS4Client(context: Context) {
         dirty = false
     }
 
-    private fun analogInterval(): Double {
-        val shared = pads.any { it.clients > 1 || (!it.mine && it.clients > 0) }
-        return if (shared) 0.016 else 0.008
-    }
-
-    /** Runs every 8 ms while connected: sends changed input, a keep-alive every second, and link probes every two. */
+    /**
+     * Runs every 8 ms while connected: sends changed input, a steady heartbeat of the current state (~30 per
+     * second even when nothing changes, which repairs any lost packet within 33 ms), link probes twice a second,
+     * and watches the link. Same timings as the iOS app.
+     */
     private fun tick() {
         val t = now
+        // If the app was blocked for a moment (a settings screen, a layout rebuild, a system dialog), the PS4's
+        // answers are still waiting in the queue: a quiet link is not a dead link yet.
+        if (lastTick > 0 && t - lastTick > 0.5) lastRx = t
+        lastTick = t
+
         if (dirty) {
-            // Buttons go out immediately (setInput); analog changes are paced, slower if others share the console.
-            if (t - lastSend >= analogInterval()) flush()
+            flush()
         } else if (resends > 0 && wantedPad != null) {
             flush()
-        } else if (wantedPad != null && t - lastSend >= 1.0) {
+        } else if (wantedPad != null && t - lastSend >= 0.033) {
             flush()
         }
         if (resends > 0) resends -= 1
-        if (t - lastProbe >= 2.0) {
+        if (t - lastProbe >= 0.5) {
             lastProbe = t
             probeSeq += 1
             send(json(null, "e", listOf(probeSeq, (t * 1000).toInt())), input)
         }
-        if (t - lastRx > 7.0) {
+        // Probes travel over the unreliable channel: a few lost ones must not reconnect.
+        // Only a link that has been silent for 8 seconds counts as lost.
+        if (t - lastRx > 8.0) {
             fail(serial, tr("Связь с PS4 потеряна", "Lost contact with the PS4"))
         }
     }
@@ -659,7 +686,8 @@ class PS4Client(context: Context) {
                 val p = obj.optJSONArray("params")
                 if (p != null && p.length() >= 2) {
                     val rtt = maxOf(0, (now * 1000).toInt() - p.optInt(1))
-                    onRTT?.invoke(rtt)
+                    rttSmoothed = if (rttSmoothed == 0.0) rtt.toDouble() else rttSmoothed * 0.7 + rtt * 0.3
+                    onRTT?.invoke(Math.round(rttSmoothed).toInt())
                     if (latencyEnabled) send(json(null, "latency", listOf(p.optInt(0), minOf(rtt, 60000))), input)
                 }
             }
