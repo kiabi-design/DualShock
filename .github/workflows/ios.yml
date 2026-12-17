@@ -1,20 +1,47 @@
 name: ios
 
 # Builds an UNSIGNED Control4Free.ipa for sideloading (AltStore, Sideloadly, TrollStore...).
-# The PS4 package is built by build.yml; this workflow only covers the iPhone/iPad app.
+# Every build gets a higher version. Pushing a tag like v2.1.0 also publishes a GitHub release
+# with the IPA and the list of commits since the previous tag.
 on:
   workflow_dispatch:
   push:
     branches: [main, next]
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    tags: ['v*']
+    paths: ['ios/**', '.github/workflows/ios.yml']   # not applied to tag pushes
   pull_request:
     paths: ['ios/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
 
 jobs:
   ipa:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # all tags, needed for the version
+
+      - name: Choose the version
+        id: version
+        run: |
+          build="$GITHUB_RUN_NUMBER"   # grows by one with every run of this workflow
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::The tag must look like v2.1.0"; exit 1
+            fi
+          else
+            # major.minor from the newest tag (or project.yml before the first tag), patch = run number
+            base=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+            base="${base#v}"
+            [ -n "$base" ] || base=$(awk -F'"' '/MARKETING_VERSION:/ {print $2}' ios/project.yml)
+            version="$(echo "$base" | cut -d. -f1,2).$build"
+          fi
+          echo "Version $version (build $build)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -23,18 +50,11 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Auto-increment build number
-        working-directory: ios
-        run: |
-          # Read current build number from project.yml
-          current_build=$(grep 'CURRENT_PROJECT_VERSION:' project.yml | awk '{print $2}' | tr -d '"')
-          new_build=$((current_build + 1))
-          sed -i '' "s/CURRENT_PROJECT_VERSION: \"$current_build\"/CURRENT_PROJECT_VERSION: \"$new_build\"/" project.yml
-          echo "Incremented build number: $current_build -> $new_build"
-          echo "build_number=$new_build" >> $GITHUB_OUTPUT
-
       - name: Build without signing
         working-directory: ios
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
         run: |
           xcodebuild \
             -project Control4Free.xcodeproj \
@@ -43,15 +63,18 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
             build
 
       - name: Package the IPA
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
         run: |
-          build_number=$(cat ios/project.yml | grep 'CURRENT_PROJECT_VERSION:' | awk '{print $2}' | tr -d '"')
           mkdir -p dist/Payload
           cp -R ios/build/Build/Products/Release-iphoneos/Control4Free.app dist/Payload/
-          (cd dist && zip -qry "Control4Free-iOS-$build_number.ipa" Payload)
+          (cd dist && zip -qry "Control4Free-iOS-$VERSION-$BUILD.ipa" Payload)
           ls -la dist
 
       - uses: actions/upload-artifact@v4
@@ -59,3 +82,48 @@ jobs:
           name: Control4Free-iOS
           path: dist/*.ipa
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Control4Free-iOS
+          path: dist
+
+      - name: Write the list of changes
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          range="$GITHUB_REF_NAME"
+          [ -z "$previous" ] || range="$previous..$GITHUB_REF_NAME"
+          {
+            echo "## Список изменений"
+            echo
+            git log "$range" --no-merges --pretty='- %s (%h)'
+            if [ -n "$previous" ]; then
+              echo
+              echo "Все изменения: https://github.com/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME"
+            fi
+          } > notes.md
+          cat notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A tag made on the Releases page already has a release: fill it instead of creating one.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+            gh release upload "$GITHUB_REF_NAME" dist/*.ipa --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.ipa --verify-tag \
+              --title "Control4Free $GITHUB_REF_NAME" --notes-file notes.md
+          fi
