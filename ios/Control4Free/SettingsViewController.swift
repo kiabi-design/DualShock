@@ -493,7 +493,7 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         ])
         addSection(tr("Дополнительно", "Advanced"), rows: [
             makeSwitchRow(icon: "doc.text.fill", title: tr("Логирование", "Logging"), subtitle: tr("Сохранять логи для отладки", "Save logs for debugging"), key: "loggingEnabled", defaultOn: false),
-            makeRow(icon: "info.circle", title: tr("Версия приложения", "App Version"), subtitle: "2.0.0 (build 42)", valueBadge: "2.0.0"),
+            makeRow(icon: "info.circle", title: tr("Версия приложения", "App Version"), subtitle: "\(appVersion) (build \(appBuild))", valueBadge: appVersion),
         ])
         addSection(tr("Сброс", "Reset"), rows: [
             makeDestructiveRow(icon: "trash.fill", title: tr("Сбросить всё", "Reset All"), subtitle: tr("Раскладка, прозрачность, назначения клавиш, настройки гиро", "Layout, opacity, key mappings, gyro settings"), action: #selector(confirmResetAll)),
@@ -738,7 +738,10 @@ final class SettingsViewController: UIViewController, UIGestureRecognizerDelegat
         return inputManager.gyroSteeringTarget == .left ? tr("Левый стик", "Left Stick") : tr("Правый стик", "Right Stick")
     }
 
-    @objc private func showInfo() { showToast("Control4Free 2.0.0 · build 42") }
+    @objc private func showInfo() { showToast("Control4Free \(appVersion) · build \(appBuild)") }
+
+    private var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?" }
+    private var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?" }
 
     @objc private func changeControllerTapped() {
         if let pad = app.client.wantedPad { app.client.leave(pad) }
