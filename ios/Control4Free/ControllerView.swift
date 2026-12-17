@@ -50,6 +50,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
     /// Elements drawn as active without a finger on them (the GYRO toggle while gyro steering is on).
     var latchedKinds: Set<Kind> = [] { didSet { refresh() } }
     private var editGestures: [UIGestureRecognizer] = []
+    let lightbar = LightbarView()
     private var pinchStartScale: CGFloat = 1
 
     var isEditing = false {
@@ -77,6 +78,7 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         backgroundColor = .clear
+        addSubview(lightbar)   // first subview: stays behind every control
         for kind in order {
             let v = ElementView(kind: kind)
             v.opacity = ControllerView.globalOpacity
@@ -135,7 +137,14 @@ final class ControllerView: UIView, UIGestureRecognizerDelegate {
             v.roundness = layout?.roundness(for: kind) ?? (kind.defaultRound ? 1 : 0.45)
             v.setNeedsDisplay()
         }
+        layoutLightbar()
         onSelectedFrameChange?()
+    }
+
+    /// Fills the whole screen behind the controls; can be switched off in Settings.
+    private func layoutLightbar() {
+        lightbar.frame = bounds
+        lightbar.isHidden = !LightbarView.isEnabled
     }
 
     override func safeAreaInsetsDidChange() {

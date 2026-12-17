@@ -207,7 +207,28 @@ final class ControllerViewController: UIViewController {
 
     // MARK: - Status and rumble
 
+    private func updateLightbar() {
+        let wanted = client.wantedPad
+        let info = client.pads.first(where: { $0.pad == wanted })
+        var rgb = info?.light ?? info?.color ?? []
+        if rgb.isEmpty, let wanted = wanted { rgb = LightbarView.slotColor(wanted) }
+
+        switch client.state {
+        case .connected:
+            switch info?.state {
+            case "ready", "paused": pad.lightbar.show(.on, rgb: rgb)
+            case "error", nil: pad.lightbar.show(.off, rgb: [])
+            default: pad.lightbar.show(.waiting, rgb: rgb)
+            }
+        case .connecting, .reconnecting:
+            pad.lightbar.show(.waiting, rgb: rgb.isEmpty ? [255, 255, 255] : rgb)
+        default:
+            pad.lightbar.show(.off, rgb: [])
+        }
+    }
+
     private func updateStatus() {
+        updateLightbar()
         var text: String
         switch client.state {
         case .connected:
@@ -240,6 +261,12 @@ final class ControllerViewController: UIViewController {
 
     private func rumble(pad index: Int, large: Int, small: Int) {
         guard index == client.wantedPad else { return }
+        // The vibration switch turns off the game's rumble too, not only the button ticks.
+        guard tapHaptics else {
+            rumbleWatchdog?.invalidate()
+            haptics.stop()
+            return
+        }
         haptics.rumble(large: large, small: small)
         rumbleWatchdog?.invalidate()
         if large > 0 || small > 0 {
@@ -286,10 +313,11 @@ final class ControllerViewController: UIViewController {
         alert.addAction(UIAlertAction(title: tr("Калибровать гироскоп", "Calibrate gyroscope"), style: .default) { [weak self] _ in
             self?.calibrateGyro()
         })
-        let hapticsTitle = tapHaptics ? tr("Вибро на кнопках: вкл", "Button haptics: on")
-                                      : tr("Вибро на кнопках: выкл", "Button haptics: off")
+        let hapticsTitle = tapHaptics ? tr("Вибрация: вкл", "Vibration: on")
+                                      : tr("Вибрация: выкл", "Vibration: off")
         alert.addAction(UIAlertAction(title: hapticsTitle, style: .default) { [weak self] _ in
             self?.tapHaptics.toggle()
+            if self?.tapHaptics == false { self?.haptics.stop() }
         })
         alert.addAction(UIAlertAction(title: tr("Назначение клавиш", "Assigned keys"), style: .default) { [weak self] _ in
             self?.keymapTapped()
@@ -736,7 +764,7 @@ final class ControllerViewController: UIViewController {
 
     private func calibrateGyro() {
         inputManager.calibrateGyroSteeringZero()
-        haptics.tick()
+        if tapHaptics { haptics.tick() }
         showToast(tr("Гироскоп откалиброван", "Gyroscope calibrated"))
     }
 

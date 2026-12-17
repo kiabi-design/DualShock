@@ -9,6 +9,7 @@ struct PadInfo {
     var mine: Bool
     var clients: Int
     var color: [Int]
+    var light: [Int]?     // real brightness; nil with an older PKG or before the bar is lit
 }
 
 struct RPCError {
@@ -580,7 +581,8 @@ final class PS4Client: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelega
                     state: (p["state"] as? String) ?? "",
                     mine: (p["mine"] as? Bool) ?? false,
                     clients: (p["clients"] as? Int) ?? 0,
-                    color: (p["color"] as? [Int]) ?? [255, 255, 255])
+                    color: (p["color"] as? [Int]) ?? [],
+                    light: p["light"] as? [Int])
         }
         onStatus?(pads)
         // The PS4 freed our controller (the user logged out there): drop the selection, don't re-claim.

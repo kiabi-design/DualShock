@@ -79,6 +79,7 @@ final class GamepadPreviewViewController: UIViewController {
 
         // Disable edit gestures (this is preview only, not editing)
         pad.isEditing = false
+        pad.lightbar.show(.on, rgb: [255, 25, 40])   // sample color, there is no PS4 here
     }
 
     @objc private func backTapped() { app.showConnect(autoConnect: false) }

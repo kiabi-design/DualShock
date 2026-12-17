@@ -414,8 +414,8 @@ final class InputManager {
         gyroSteeringCurrentPitch = pitch
 
         let x = normalizedAxis(wrapped(angle - gyroSteeringZeroRoll))
-        // Top edge away from the player = push the stick forward (up = smaller Y on PS4)
-        let y = -normalizedAxis(pitch - gyroSteeringZeroPitch)
+        // Top edge toward the player = stick up, away = stick down (up = smaller Y on PS4)
+        let y = normalizedAxis(pitch - gyroSteeringZeroPitch)
         applySteering(x: x, y: y, rateMode: false)
     }
 
@@ -440,14 +440,14 @@ final class InputManager {
         var pitchUp = 0.0
         if ll > 0.2 {
             lx /= ll; ly /= ll; lz /= ll
-            // Rotation about the screen's right axis tips the top edge toward you; top edge away = stick up
+            // Positive = top edge moving away from the player
             pitchUp = -(w.x * lx + w.y * ly + w.z * lz)
         }
 
         gyroRateWheelAvg += (turn - gyroRateWheelAvg) * 0.1
         gyroRateTiltAvg += (pitchUp - gyroRateTiltAvg) * 0.1
         let x = normalizedRate(turn - gyroRateBiasWheel)
-        let y = -normalizedRate(pitchUp - gyroRateBiasTilt)
+        let y = normalizedRate(pitchUp - gyroRateBiasTilt)
         applySteering(x: x, y: y, rateMode: true)
     }
 
@@ -612,11 +612,11 @@ final class InputManager {
 
         // Left stick
         s.lx = clamp255(128 + Int(ext.leftThumbstick.xAxis.value * 127))
-        s.ly = clamp255(128 + Int(ext.leftThumbstick.yAxis.value * 127))
+        s.ly = clamp255(128 - Int(ext.leftThumbstick.yAxis.value * 127))
 
         // Right stick
         s.rx = clamp255(128 + Int(ext.rightThumbstick.xAxis.value * 127))
-        s.ry = clamp255(128 + Int(ext.rightThumbstick.yAxis.value * 127))
+        s.ry = clamp255(128 - Int(ext.rightThumbstick.yAxis.value * 127))
 
         // D-pad (separate from left stick on extended gamepad)
         if ext.dpad.up.isPressed { s.buttons |= Kind.up.bit }
@@ -654,7 +654,7 @@ final class InputManager {
 
         // D-pad / touch surface
         s.lx = clamp255(128 + Int(micro.dpad.xAxis.value * 127))
-        s.ly = clamp255(128 + Int(micro.dpad.yAxis.value * 127))
+        s.ly = clamp255(128 - Int(micro.dpad.yAxis.value * 127))
 
         // Button A
         if micro.buttonA.isPressed { s.buttons |= Kind.cross.bit }
@@ -833,7 +833,7 @@ final class InputManager {
             return Int((128.0 + (delta < 0 ? -magnitude : magnitude)).rounded())
         }
         let rx = clamp255(axis(mouseAccumX))
-        let ry = clamp255(axis(mouseAccumY))
+        let ry = clamp255(axis(-mouseAccumY))   // GameController: positive = up
         mouseAccumX = 0
         mouseAccumY = 0
         if rx != mouseInput.rx || ry != mouseInput.ry {
