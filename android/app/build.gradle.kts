@@ -19,11 +19,23 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // CI passes the permanent key from GitHub secrets; without it (local builds) the debug key is used.
+    val keystorePath = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath != null) create("permanent") {
+            storeFile = file(keystorePath)
+            storeType = "PKCS12"
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "control4free"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Sideloaded app: sign with the debug key so the release APK installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            // The same key on every build lets a new APK install over the old one.
+            signingConfig = signingConfigs.findByName("permanent") ?: signingConfigs.getByName("debug")
         }
     }
 
