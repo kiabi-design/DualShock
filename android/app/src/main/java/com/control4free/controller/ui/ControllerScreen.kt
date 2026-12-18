@@ -88,7 +88,8 @@ fun ControllerScreen(app: AppController) {
         client.onRTT = { value -> rtt = value; tick++ }
         client.onRumble = { padIndex, large, small ->
             if (padIndex == client.wantedPad) {
-                haptics.rumble(large, small)
+                // The vibration switch turns off the game's rumble too, not only the button ticks.
+                if (Prefs.bool("tapHaptics", true)) haptics.rumble(large, small) else haptics.stop()
                 watchdog[0]?.let { main.removeCallbacks(it) }
                 if (large > 0 || small > 0) {
                     // The PS4 repeats rumble every 200 ms; if it stops arriving, stop buzzing (docs/protocol.md).
@@ -121,7 +122,7 @@ fun ControllerScreen(app: AppController) {
 
     fun calibrateGyro() {
         InputManager.calibrateGyroSteeringZero()
-        haptics.tick()
+        if (Prefs.bool("tapHaptics", true)) haptics.tick()
         toast.show(tr("Гироскоп откалиброван", "Gyroscope calibrated"))
     }
 
@@ -187,6 +188,26 @@ fun ControllerScreen(app: AppController) {
             update = { v ->
                 v.isEditing = editing
                 v.updatePointerCapture()
+                tick.let {} // redraw the light bar whenever the PS4 status changes
+                // Default colors of controllers 1...4: blue, red, green, pink
+                val slots = listOf(listOf(0, 0, 255), listOf(255, 0, 0), listOf(0, 255, 0), listOf(255, 0, 160))
+                val wanted = client.wantedPad
+                val info = client.pads.firstOrNull { it.pad == wanted }
+                var rgb = info?.light ?: info?.color ?: emptyList()
+                if (rgb.isEmpty() && wanted != null) rgb = slots[wanted.coerceIn(0, 3)]
+                val mode = when (client.state) {
+                    is PS4Client.State.Connected -> when (info?.state) {
+                        "ready", "paused" -> ControllerView.Light.ON
+                        "error", null -> ControllerView.Light.OFF
+                        else -> ControllerView.Light.WAITING
+                    }
+                    is PS4Client.State.Connecting, is PS4Client.State.Reconnecting -> {
+                        if (rgb.isEmpty()) rgb = listOf(255, 255, 255)
+                        ControllerView.Light.WAITING
+                    }
+                    else -> ControllerView.Light.OFF
+                }
+                v.showLightbar(mode, rgb)
             },
             modifier = Modifier.fillMaxSize(),
         )
@@ -235,15 +256,19 @@ fun ControllerScreen(app: AppController) {
     }
 
     if (menuOpen) {
-        val hapticsTitle = if (Prefs.bool("tapHaptics", true)) tr("Вибро на кнопках: вкл", "Button haptics: on")
-        else tr("Вибро на кнопках: выкл", "Button haptics: off")
+        val hapticsTitle = if (Prefs.bool("tapHaptics", true)) tr("Вибрация: вкл", "Vibration: on")
+        else tr("Вибрация: выкл", "Vibration: off")
         AlertList(
             title = "Control4Free", message = null,
             actions = listOf(
                 AlertAction(tr("Редактировать кнопки", "Edit buttons")) { gyroOpen = false; editing = true },
                 AlertAction(tr("Гироскоп…", "Gyroscope…")) { gyroSync++; gyroOpen = true },
                 AlertAction(tr("Калибровать гироскоп", "Calibrate gyroscope")) { calibrateGyro() },
-                AlertAction(hapticsTitle) { Prefs.putBool("tapHaptics", !Prefs.bool("tapHaptics", true)) },
+                AlertAction(hapticsTitle) {
+                    val on = !Prefs.bool("tapHaptics", true)
+                    Prefs.putBool("tapHaptics", on)
+                    if (!on) haptics.stop()
+                },
                 AlertAction(tr("Назначение клавиш", "Assigned keys")) { keymapOpen = true },
                 AlertAction(tr("Настройки", "Settings")) { app.openSettingsFromGame() },
                 AlertAction(tr("Сменить контроллер", "Change controller")) {

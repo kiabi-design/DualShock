@@ -41,7 +41,10 @@ fun PreviewScreen(app: AppController) {
             onDispose { LayoutStore.listeners.remove(listener) }
         }
         // Controller view (added first so it's at the bottom)
-        AndroidView(factory = { ctx -> ControllerView(ctx).also { holder[0] = it } }, modifier = Modifier.fillMaxSize())
+        AndroidView(factory = { ctx -> ControllerView(ctx).also {
+            holder[0] = it
+            it.showLightbar(ControllerView.Light.ON, listOf(255, 25, 40)) // sample color, there is no PS4 here
+        } }, modifier = Modifier.fillMaxSize())
 
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // Back button

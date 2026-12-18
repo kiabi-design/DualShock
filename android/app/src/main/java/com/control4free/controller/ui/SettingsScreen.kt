@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Cable
@@ -89,7 +90,7 @@ enum class SettingsPage {
 
 private enum class Modal { GAMEPAD, KEYMAP, TEST, LAYOUT }
 
-private fun versionText() = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+private fun versionText() = BuildConfig.VERSION_NAME
 
 /** Settings: a main list of sections; each section opens as its own page. Back goes one page up. */
 @Composable
@@ -127,7 +128,7 @@ fun SettingsScreen(app: AppController) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            TopBar(page, onBack = { back() }, onInfo = { toast.show("Control4Free ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}") })
+            TopBar(page, onBack = { back() }, onInfo = { toast.show("Control4Free ${BuildConfig.VERSION_NAME}") })
 
             if (page == SettingsPage.ROOT || page == SettingsPage.CONNECTION) {
                 ConnectionBanner(app, rtt)
@@ -177,8 +178,11 @@ fun SettingsScreen(app: AppController) {
                         }
                     }
                     SettingsSection(tr("Экранный геймпад", "On-screen gamepad")) {
-                        SwitchRow(tr("Виброотклик", "Haptics"), tr("Вибро на кнопках экрана", "Screen button haptics"),
+                        SwitchRow(tr("Вибрация", "Vibration"), tr("Кнопки экрана и отдача из игры", "Screen buttons and game rumble"),
                             "tapHaptics", true, Icons.Filled.Vibration, resetVersion)
+                        RowDivider()
+                        SwitchRow(tr("Подсветка DualShock 4", "DualShock 4 light bar"), tr("Свечение за кнопками цветом контроллера", "Glow behind the buttons in the controller color"),
+                            "lightbarEnabled", true, Icons.Filled.Lightbulb, resetVersion)
                     }
                     SettingsSection(tr("Раскладка", "Layout")) {
                         RowView(tr("Редактировать раскладку", "Edit Layout"), icon = Icons.Filled.Edit,
@@ -364,6 +368,7 @@ fun SettingsScreen(app: AppController) {
                     InputManager.setCameraInvert(x = false, y = false)
                     InputManager.setKeyboardWASDStick(true)
                     Prefs.putBool("tapHaptics", true)
+                    Prefs.putBool("lightbarEnabled", true)
                     // Rebuild so every switch and slider shows the restored values.
                     resetVersion++
                     toast.show(tr("Все настройки сброшены", "All settings reset"))

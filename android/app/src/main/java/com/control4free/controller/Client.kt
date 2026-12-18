@@ -36,6 +36,7 @@ data class PadInfo(
     val mine: Boolean,
     val clients: Int,
     val color: List<Int>,
+    val light: List<Int>? = null, // real brightness; null with an older PKG or before the bar is lit
 )
 
 data class RPCError(val code: Int, val message: String)
@@ -706,7 +707,9 @@ class PS4Client(context: Context) {
         for (i in 0 until list.length()) {
             val p = list.optJSONObject(i) ?: continue
             val colorArray = p.optJSONArray("color")
-            val color = if (colorArray != null) List(colorArray.length()) { colorArray.optInt(it) } else listOf(255, 255, 255)
+            val color = if (colorArray != null) List(colorArray.length()) { colorArray.optInt(it) } else emptyList<Int>()
+            val lightArray = p.optJSONArray("light")
+            val light = lightArray?.let { a -> List(a.length()) { a.optInt(it) } }
             parsed.add(PadInfo(
                 pad = p.optInt("pad", 0),
                 name = p.optString("name", ""),
@@ -715,6 +718,7 @@ class PS4Client(context: Context) {
                 mine = p.optBoolean("mine", false),
                 clients = p.optInt("clients", 0),
                 color = color,
+                light = light,
             ))
         }
         pads = parsed

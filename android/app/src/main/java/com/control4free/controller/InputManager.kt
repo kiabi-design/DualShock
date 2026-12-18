@@ -458,8 +458,8 @@ object InputManager {
         gyroSteeringCurrentPitch = pitch
 
         val x = normalizedAxis(wrapped(angle - gyroSteeringZeroRoll))
-        // Top edge away from the player = push the stick forward (up = smaller Y on PS4)
-        val y = -normalizedAxis(pitch - gyroSteeringZeroPitch)
+        // Top edge toward the player = stick up, away = stick down (up = smaller Y on PS4)
+        val y = normalizedAxis(pitch - gyroSteeringZeroPitch)
         applySteering(x, y, rateMode = false)
     }
 
@@ -487,14 +487,14 @@ object InputManager {
         var pitchUp = 0.0
         if (ll > 0.2) {
             lx /= ll; ly /= ll; lz /= ll
-            // Rotation about the screen's right axis tips the top edge toward you; top edge away = stick up
+            // Positive = top edge moving away from the player
             pitchUp = -(wx * lx + wy * ly + wz * lz)
         }
 
         gyroRateWheelAvg += (turn - gyroRateWheelAvg) * 0.1
         gyroRateTiltAvg += (pitchUp - gyroRateTiltAvg) * 0.1
         val x = normalizedRate(turn - gyroRateBiasWheel)
-        val y = -normalizedRate(pitchUp - gyroRateBiasTilt)
+        val y = normalizedRate(pitchUp - gyroRateBiasTilt)
         applySteering(x, y, rateMode = true)
     }
 

@@ -3,10 +3,13 @@ package com.control4free.controller
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
@@ -426,8 +429,53 @@ class ControllerView(context: Context) : View(context) {
 
     private fun white(alpha: Float): Int = ColorUtils.setAlphaComponent(0xFFFFFFFF.toInt(), (alpha.coerceIn(0f, 1f) * 255).toInt())
 
+    // DualShock 4 light bar: a soft glow from the top of the screen, always behind the controls
+    enum class Light { OFF, WAITING, ON }
+
+    private var lightMode = Light.OFF
+    private var lightRgb: List<Int> = emptyList()
+    private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun showLightbar(mode: Light, rgb: List<Int>) {
+        if (mode != lightMode || rgb != lightRgb) {
+            lightMode = mode
+            lightRgb = rgb
+            lightPaint.shader = null
+        }
+        invalidate() // also picks up the Settings switch
+    }
+
+    private fun drawLightbar(canvas: Canvas) {
+        if (lightMode == Light.OFF || lightRgb.size < 3 || !Prefs.bool("lightbarEnabled", true)) return
+        val c = lightRgb.take(3).map { it.coerceIn(0, 255) / 255f }
+        val peak = maxOf(c[0], c[1], c[2])
+        if (peak <= 0f) return // black: the game switched the light off
+        if (lightPaint.shader == null) {
+            // A real LED still looks bright at low values, a screen does not: lift dim colors.
+            val k = kotlin.math.sqrt(peak) / peak * 255
+            val colors = intArrayOf(242, 166, 64, 15).map { a ->
+                android.graphics.Color.argb(a, (c[0] * k).toInt(), (c[1] * k).toInt(), (c[2] * k).toInt())
+            }.toIntArray()
+            lightPaint.shader = RadialGradient(0f, 0f, 1f, colors, floatArrayOf(0f, 0.25f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        }
+        // An ellipse centred on the top edge: radius 60% of the width, 100% of the height.
+        lightPaint.shader?.setLocalMatrix(Matrix().apply {
+            setScale(width * 0.6f, height.toFloat())
+            postTranslate(width / 2f, 0f)
+        })
+        var alpha = 1f
+        if (lightMode == Light.WAITING) { // slow "breathing"
+            val t = (SystemClock.uptimeMillis() % 1800) / 900f
+            alpha = 0.15f + 0.85f * kotlin.math.abs(1f - t)
+            postInvalidateOnAnimation()
+        }
+        lightPaint.alpha = (alpha * 255).toInt()
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), lightPaint)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        drawLightbar(canvas)
         for (kind in order) {
             val l = config[kind] ?: continue
             if (!l.visible) continue
