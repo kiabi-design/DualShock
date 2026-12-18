@@ -6,15 +6,38 @@ on:
   workflow_dispatch:
   push:
     branches: [main, next]
+    tags: ['v*']
     paths: ['android/**', '.github/workflows/android.yml']
   pull_request:
     paths: ['android/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # all tags, needed for the version
+
+      - name: Choose the version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::The tag must look like v2.1.0"; exit 1
+            fi
+          else
+            # major.minor from the newest tag (2.0 before the first tag), patch = run number
+            base=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+            base="${base#v}"
+            version="$(echo "${base:-2.0.0}" | cut -d. -f1,2).$GITHUB_RUN_NUMBER"
+          fi
+          echo "Version $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:
@@ -25,16 +48,76 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/control4free.p12"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/control4free.p12" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::Add the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets before making a release"; exit 1
+          else
+            echo "::warning::No signing secrets: this APK is signed with a temporary debug key"
+          fi
+
       - name: Build the APK
         working-directory: android
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleRelease
 
       - name: Rename the APK
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk dist/Control4Free.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/Control4Free-Android-${{ steps.version.outputs.version }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: Control4Free-apk
-          path: dist/Control4Free.apk
+          path: dist/*.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Control4Free-apk
+          path: dist
+
+      - name: Write the list of changes
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          range="$GITHUB_REF_NAME"
+          [ -z "$previous" ] || range="$previous..$GITHUB_REF_NAME"
+          {
+            echo "## Список изменений"
+            echo
+            git log "$range" --no-merges --pretty='- %s (%h)'
+            if [ -n "$previous" ]; then
+              echo
+              echo "Все изменения: https://github.com/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME"
+            fi
+          } > notes.md
+          cat notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The release may already exist (made on the Releases page or by the other app's workflow).
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --title "Control4Free $GITHUB_REF_NAME" --notes-file notes.md \
+            || gh release view "$GITHUB_REF_NAME" >/dev/null
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
