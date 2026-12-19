@@ -21,6 +21,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Bolt
+import com.control4free.controller.TouchCamera
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Cable
@@ -103,7 +108,10 @@ fun SettingsScreen(app: AppController) {
     var modal by remember { mutableStateOf<Modal?>(null) }
     var confirmResetLayout by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
+    var showWhatsNew by remember { mutableStateOf(false) }
     val toast = remember { ToastState() }
+    val updates = remember { UpdateState() }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
 
     // Live status refresh once a second (device rows, connection banner)
     LaunchedEffect(Unit) {
@@ -175,6 +183,37 @@ fun SettingsScreen(app: AppController) {
                             tr("Для гироскопа и мыши (экранный стик не затрагивается)", "For gyro and mouse (the on-screen stick is not affected)"),
                             "cameraInvertX", false, Icons.Filled.SwapHoriz, resetVersion) { on ->
                             inputManager.setCameraInvert(x = on, y = inputManager.cameraInvertY)
+                        }
+                    }
+                    run {
+                        @Suppress("UNUSED_VARIABLE") val observe = tick
+                        val camOn = Prefs.bool("touchCamera.enabled", true)
+                        SettingsSection(tr("Сенсорная камера", "Touch camera")) {
+                            SwitchRow(tr("Свайп справа — камера", "Swipe to look"),
+                                tr("Свободное место справа: скорость пальца = скорость камеры. Не мешает кнопкам и гироскопу",
+                                    "Free area on the right: finger speed = camera speed. Does not get in the way of buttons or the gyro"),
+                                "touchCamera.enabled", true, Icons.Filled.TouchApp, resetVersion) { tick++ }
+                            RowDivider()
+                            SliderRow(tr("Чувствительность X", "Sensitivity X"), Icons.Filled.SwapHoriz, "touchCamera.sensX",
+                                0.2f, 4f, 0.1f, 1f, { String.format("%.1fx", it) }, camOn, resetVersion) {}
+                            RowDivider()
+                            SliderRow(tr("Чувствительность Y", "Sensitivity Y"), Icons.Filled.SwapVert, "touchCamera.sensY",
+                                0.2f, 4f, 0.1f, 1f, { String.format("%.1fx", it) }, camOn, resetVersion) {}
+                            RowDivider()
+                            SliderRow(tr("Ускорение", "Acceleration"), Icons.Filled.Bolt, "touchCamera.accel",
+                                0f, 1f, 0.05f, 0.35f, { String.format("%.0f%%", it * 100) }, camOn, resetVersion) {}
+                            RowDivider()
+                            SliderRow(tr("Плавность", "Smoothing"), Icons.Filled.GraphicEq, "touchCamera.smoothing",
+                                0f, 0.9f, 0.05f, 0.2f, { String.format("%.0f%%", it * 100) }, camOn, resetVersion) {}
+                            RowDivider()
+                            SliderRow(tr("Мёртвая зона игры", "Game deadzone"), Icons.Filled.GpsFixed, "touchCamera.deadzone",
+                                0f, 0.4f, 0.02f, 0.18f, { String.format("%.0f%%", it * 100) }, camOn, resetVersion) {}
+                            RowDivider()
+                            SliderRow(tr("Макс. скорость", "Max speed"), Icons.Filled.Speed, "touchCamera.maxOutput",
+                                0.4f, 1f, 0.05f, 1f, { String.format("%.0f%%", it * 100) }, camOn, resetVersion) {}
+                            RowDivider()
+                            SliderRow(tr("Ширина зоны", "Zone width"), Icons.Filled.Tune, "touchCamera.zone",
+                                0.3f, 0.8f, 0.05f, 0.5f, { String.format("%.0f%%", it * 100) }, camOn, resetVersion) {}
                         }
                     }
                     SettingsSection(tr("Экранный геймпад", "On-screen gamepad")) {
@@ -308,6 +347,14 @@ fun SettingsScreen(app: AppController) {
                         RowDivider()
                         RowView(tr("Версия приложения", "App Version"), icon = Icons.Filled.Info,
                             subtitle = versionText(), valueBadge = BuildConfig.VERSION_NAME)
+                        RowDivider()
+                        RowView(tr("Обновления", "Updates"), icon = Icons.Filled.SystemUpdate,
+                            subtitle = if (updates.checking) tr("Проверка…", "Checking…") else tr("Проверить новую версию", "Check for a new version"),
+                            showsChevron = true, onClick = { updates.run(manual = true) })
+                        RowDivider()
+                        RowView(tr("Что нового", "What's new"), icon = Icons.Filled.Info,
+                            subtitle = tr("Изменения этой версии", "Changes in this version"),
+                            showsChevron = true, onClick = { showWhatsNew = true })
                     }
                     SettingsSection(tr("Сброс", "Reset")) {
                         RowView(tr("Сбросить всё", "Reset All"), icon = Icons.Filled.Delete, iconTint = Theme.destructive,
@@ -354,6 +401,8 @@ fun SettingsScreen(app: AppController) {
             onDismiss = { confirmResetLayout = false },
         )
     }
+    UpdateUi(updates, appContext)
+    if (showWhatsNew) WhatsNewDialog(onDone = { showWhatsNew = false })
     if (confirmResetAll) {
         AlertList(
             title = tr("Сбросить все настройки?", "Reset All Settings?"),
@@ -369,6 +418,7 @@ fun SettingsScreen(app: AppController) {
                     InputManager.setKeyboardWASDStick(true)
                     Prefs.putBool("tapHaptics", true)
                     Prefs.putBool("lightbarEnabled", true)
+                    TouchCamera.reset()
                     // Rebuild so every switch and slider shows the restored values.
                     resetVersion++
                     toast.show(tr("Все настройки сброшены", "All settings reset"))

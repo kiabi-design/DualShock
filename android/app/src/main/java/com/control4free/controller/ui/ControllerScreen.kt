@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +44,8 @@ import com.control4free.controller.LayoutStore
 import com.control4free.controller.PS4Client
 import com.control4free.controller.PadState
 import com.control4free.controller.Prefs
+import com.control4free.controller.TouchCamera
+import com.control4free.controller.WhatsNew
 import com.control4free.controller.tr
 
 @Composable
@@ -65,6 +68,8 @@ fun ControllerScreen(app: AppController) {
     var menuOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var gyroOpen by remember { mutableStateOf(false) }
+    var cameraOpen by remember { mutableStateOf(false) }
+    var tutorial by remember { mutableStateOf(WhatsNew.tutorialPending) }
     var keymapOpen by remember { mutableStateOf(false) }
     var padLost by remember { mutableStateOf(false) }
     var alertText by remember { mutableStateOf<String?>(null) }
@@ -109,6 +114,7 @@ fun ControllerScreen(app: AppController) {
             // Leaving this screen (Settings, controller change...): lift every virtual finger so the PS4 gets a
             // neutral state. The connection itself is not touched here.
             InputManager.updateTouchInput(PadState())
+            InputManager.setCameraSwipe(128, 128)
             LayoutStore.listeners.remove(layoutListener)
             InputManager.onGyroSteeringChange = null
             InputManager.onMergedInput = null
@@ -128,6 +134,8 @@ fun ControllerScreen(app: AppController) {
 
     BackHandler {
         when {
+            tutorial -> { WhatsNew.markTutorialSeen(); tutorial = false }
+            cameraOpen -> cameraOpen = false
             gyroOpen -> gyroOpen = false
             editing -> editing = false
             else -> menuOpen = true
@@ -169,6 +177,7 @@ fun ControllerScreen(app: AppController) {
                 ControllerView(c).also { v ->
                     holder[0] = v
                     editState.bind(v)
+                    v.onCamera = { rx, ry -> InputManager.setCameraSwipe(rx, ry) }
                     v.latchedKinds = if (InputManager.isGyroSteeringEnabled) setOf(Kind.GYRO_TOGGLE) else emptySet()
                     // Touch input goes to InputManager for merging
                     v.onState = { state ->
@@ -246,6 +255,13 @@ fun ControllerScreen(app: AppController) {
                 )
             }
 
+            if (cameraOpen && !editing) {
+                CameraPanel(
+                    onDone = { cameraOpen = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                )
+            }
+
             // Toast
             ToastHost(toast, holdMs = 1400, modifier = Modifier.align(Alignment.TopCenter).padding(top = 36.dp)) { text ->
                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -255,14 +271,17 @@ fun ControllerScreen(app: AppController) {
         }
     }
 
+    if (tutorial) Tutorial(onDone = { WhatsNew.markTutorialSeen(); tutorial = false })
+
     if (menuOpen) {
         val hapticsTitle = if (Prefs.bool("tapHaptics", true)) tr("Вибрация: вкл", "Vibration: on")
         else tr("Вибрация: выкл", "Vibration: off")
         AlertList(
             title = "Control4Free", message = null,
             actions = listOf(
-                AlertAction(tr("Редактировать кнопки", "Edit buttons")) { gyroOpen = false; editing = true },
-                AlertAction(tr("Гироскоп…", "Gyroscope…")) { gyroSync++; gyroOpen = true },
+                AlertAction(tr("Редактировать кнопки", "Edit buttons")) { gyroOpen = false; cameraOpen = false; editing = true },
+                AlertAction(tr("Гироскоп…", "Gyroscope…")) { gyroSync++; cameraOpen = false; gyroOpen = true },
+                AlertAction(tr("Сенсорная камера…", "Touch camera…")) { gyroOpen = false; cameraOpen = true },
                 AlertAction(tr("Калибровать гироскоп", "Calibrate gyroscope")) { calibrateGyro() },
                 AlertAction(hapticsTitle) {
                     val on = !Prefs.bool("tapHaptics", true)
@@ -270,6 +289,7 @@ fun ControllerScreen(app: AppController) {
                     if (!on) haptics.stop()
                 },
                 AlertAction(tr("Назначение клавиш", "Assigned keys")) { keymapOpen = true },
+                AlertAction(tr("Обучение", "Tutorial")) { tutorial = true },
                 AlertAction(tr("Настройки", "Settings")) { app.openSettingsFromGame() },
                 AlertAction(tr("Сменить контроллер", "Change controller")) {
                     client.wantedPad?.let { client.leave(it) }
@@ -369,5 +389,53 @@ private fun GyroSlider(label: String, valueText: String, value: Float, min: Floa
             Text(valueText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         C4Slider(value = value, min = min, max = max, onChange = onChange, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** The quick touch-camera panel at the bottom of the pad: on / off and the sensitivity sliders. */
+@Composable
+private fun CameraPanel(onDone: () -> Unit, modifier: Modifier = Modifier) {
+    var enabled by remember { mutableStateOf(TouchCamera.settings.enabled) }
+
+    Column(
+        modifier.widthIn(max = 680.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.78f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tr("Сенсорная камера", "Touch camera"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                tr("Ведите пальцем справа: скорость пальца = скорость камеры", "Swipe on the right: finger speed = camera speed"),
+                color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 2, modifier = Modifier.weight(1f),
+            )
+            Box(Modifier.clickable { enabled = !enabled; TouchCamera.setEnabled(enabled) }) { C4Switch(enabled) }
+            SmallButton(tr("Готово", "Done"), onDone, background = Theme.accent)
+        }
+        val specs = listOf(
+            Triple("sensX", tr("Чувствительность X", "Sensitivity X"), floatArrayOf(1f, 0.2f, 4f, 0.1f)),
+            Triple("sensY", tr("Чувствительность Y", "Sensitivity Y"), floatArrayOf(1f, 0.2f, 4f, 0.1f)),
+            Triple("accel", tr("Ускорение", "Acceleration"), floatArrayOf(0.35f, 0f, 1f, 0.05f)),
+            Triple("smoothing", tr("Плавность", "Smoothing"), floatArrayOf(0.2f, 0f, 0.9f, 0.05f)),
+            Triple("deadzone", tr("Мёртвая зона игры", "Game deadzone"), floatArrayOf(0.18f, 0f, 0.4f, 0.02f)),
+            Triple("zone", tr("Ширина зоны", "Zone width"), floatArrayOf(0.5f, 0.3f, 0.8f, 0.05f)),
+        )
+        for (rowSpecs in specs.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for ((key, label, r) in rowSpecs) {
+                    var value by remember(key) { mutableStateOf(TouchCamera.value(key, r[0]).coerceIn(r[1], r[2])) }
+                    val isPercent = key != "sensX" && key != "sensY"
+                    GyroSlider(
+                        label, if (isPercent) String.format("%.0f%%", value * 100) else String.format("%.1fx", value),
+                        value, r[1], r[2], Modifier.weight(1f).let { if (enabled) it else it.alpha(0.5f) },
+                    ) { v ->
+                        if (!enabled) return@GyroSlider
+                        val snapped = Math.round(v / r[3]) * r[3]
+                        value = snapped
+                        TouchCamera.set(key, snapped)
+                    }
+                }
+            }
+        }
     }
 }

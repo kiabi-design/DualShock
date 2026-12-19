@@ -15,6 +15,8 @@ android {
         // CI passes the run number as the build number (like the iOS workflow auto-increment).
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "2.0.0"
+        // CI knows the repository (owner/name); the app looks for updates in its releases. Empty for local builds.
+        buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
         // WebRTC ships four ABIs (~15 MB each); phones are arm64 / armv7 only.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

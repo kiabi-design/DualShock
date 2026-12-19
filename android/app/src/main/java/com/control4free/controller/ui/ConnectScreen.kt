@@ -74,6 +74,7 @@ import com.control4free.controller.AppController
 import com.control4free.controller.Discovery
 import com.control4free.controller.PS4Client
 import com.control4free.controller.Prefs
+import com.control4free.controller.WhatsNew
 import com.control4free.controller.tr
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -122,6 +123,10 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
     val client = app.client
 
     var host by remember { mutableStateOf(Prefs.string(HOST_KEY) ?: "") }
+    // First start after an update: what is new. Then, quietly, is there a newer release?
+    var whatsNew by remember { mutableStateOf(WhatsNew.shouldShow()) }
+    val updates = remember { UpdateState() }
+    LaunchedEffect(Unit) { updates.autoCheck() }
     var status by remember { mutableStateOf("") }
     var statusColor by remember { mutableStateOf(Theme.warning) }
     var spinning by remember { mutableStateOf(false) }
@@ -301,6 +306,8 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
     if (showScanner) {
         QRScannerDialog(onResult = { showScanner = false; handleScanned(it) }, onClose = { showScanner = false })
     }
+    if (whatsNew) WhatsNewDialog(onDone = { whatsNew = false })
+    else UpdateUi(updates, ctx)
     if (cameraAlert) {
         AlertList(
             title = tr("Нет доступа к камере", "No Camera Access"),

@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -73,6 +74,24 @@ class ControllerView(context: Context) : View(context) {
     private var padFingers: List<PointF> = emptyList()
     private var clicking = false
 
+    // Touch camera (swipe): one finger that started in the free area of the right part of the screen
+    var onCamera: ((Int, Int) -> Unit)? = null
+    private var camPointer = -1
+    private var camLastX = 0f
+    private var camLastY = 0f
+    private class CamSample(val t: Double, val dx: Float, val dy: Float)
+    private val camSamples = ArrayList<CamSample>()
+    private var camDt = 0.008
+    private var camOutX = 128
+    private var camOutY = 128
+    private val camFrame = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (camPointer == -1) return
+            cameraTick()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
     /** Elements drawn as active without a finger on them (the GYRO toggle while gyro steering is on). */
     var latchedKinds: Set<Kind> = emptySet()
         set(value) { field = value; refresh() }
@@ -82,6 +101,7 @@ class ControllerView(context: Context) : View(context) {
             if (field == value) return
             field = value
             tracks.clear()
+            stopCamera()
             refresh()
             select(null)
             invalidate()
@@ -210,10 +230,14 @@ class ControllerView(context: Context) : View(context) {
                     tracks[event.getPointerId(idx)] = Track(
                         kind, kind.isButton, event.eventTime, x, y, x, y, 0f, fingerCounter
                     )
+                } else {
+                    // Free area: on the right part of the screen this finger becomes the camera
+                    beginCamera(event.getPointerId(idx), x, y)
                 }
                 refresh()
             }
             MotionEvent.ACTION_MOVE -> {
+                if (camPointer != -1) collectCameraSamples(event)
                 for (i in 0 until event.pointerCount) {
                     val track = tracks[event.getPointerId(i)] ?: continue
                     val x = event.getX(i)
@@ -227,6 +251,7 @@ class ControllerView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val idx = event.actionIndex
+                if (event.getPointerId(idx) == camPointer) stopCamera()
                 val track = tracks.remove(event.getPointerId(idx))
                 // A quick tap on the touchpad is a click of the pad.
                 if (track != null && track.kind == Kind.TOUCHPAD &&
@@ -238,12 +263,116 @@ class ControllerView(context: Context) : View(context) {
                 refresh()
             }
             MotionEvent.ACTION_CANCEL -> {
+                stopCamera()
                 tracks.clear()
                 refresh()
             }
         }
         return true
     }
+
+    // MARK: - Touch camera (swipe to look)
+
+    override fun onDetachedFromWindow() {
+        stopCamera()
+        super.onDetachedFromWindow()
+    }
+
+    /**
+     * A finger that starts in the free area (not on any control) of the right part of the screen is the camera.
+     * It stays the camera until it is lifted: it never presses the controls it slides over, and controls that were
+     * touched first are never turned into the camera. Other fingers press buttons as usual.
+     */
+    private fun beginCamera(pointerId: Int, x: Float, y: Float) {
+        val st = TouchCamera.settings
+        if (!st.enabled || isEditing || camPointer != -1) return
+        if (x < width * (1 - st.zone)) return
+        camPointer = pointerId
+        camLastX = x
+        camLastY = y
+        camSamples.clear()
+        camDt = 0.008
+        Choreographer.getInstance().postFrameCallback(camFrame)
+    }
+
+    /** Every intermediate touch position goes in, so fast swipes stay precise. */
+    private fun collectCameraSamples(event: MotionEvent) {
+        val i = event.findPointerIndex(camPointer)
+        if (i < 0) return
+        var lastTime = camSamples.lastOrNull()?.t
+        fun add(x: Float, y: Float, timeMs: Long) {
+            val dx = x - camLastX
+            val dy = y - camLastY
+            camLastX = x
+            camLastY = y
+            if (dx == 0f && dy == 0f) return
+            val t = timeMs / 1000.0
+            camSamples.add(CamSample(t, dx / density, dy / density)) // dp, like iOS points
+            lastTime?.let { last ->
+                val gap = t - last
+                if (gap > 0.002 && gap < 0.05) camDt += (gap - camDt) * 0.2 // how often this screen reports touches
+            }
+            lastTime = t
+        }
+        for (h in 0 until event.historySize) {
+            add(event.getHistoricalX(i, h), event.getHistoricalY(i, h), event.getHistoricalEventTime(h))
+        }
+        add(event.getX(i), event.getY(i), event.eventTime)
+    }
+
+    private fun stopCamera() {
+        camPointer = -1
+        camSamples.clear()
+        Choreographer.getInstance().removeFrameCallback(camFrame)
+        if (camOutX != 128 || camOutY != 128) {
+            camOutX = 128
+            camOutY = 128
+            onCamera?.invoke(128, 128)
+        }
+    }
+
+    /**
+     * Finger speed (dp per second over a short window) -> camera speed. When the finger stops, the camera stops with
+     * it: no recent movement means no deflection at all.
+     */
+    private fun cameraTick() {
+        val st = TouchCamera.settings
+        val now = SystemClock.uptimeMillis() / 1000.0
+        val window = max(0.016 + st.smoothing * 0.06, camDt * 2.2)
+        camSamples.removeAll { now - it.t > window }
+
+        var vx = 0.0
+        var vy = 0.0
+        val last = camSamples.lastOrNull()
+        if (last != null && now - last.t <= max(0.03, camDt * 2.5)) {
+            var sx = 0.0
+            var sy = 0.0
+            for (s in camSamples) { sx += s.dx; sy += s.dy }
+            vx = sx / window
+            vy = sy / window
+        }
+
+        fun axis(speed: Double, sensitivity: Double): Double {
+            val magnitude = Math.abs(speed)
+            if (magnitude <= 6) return 0.0                                   // sensor noise
+            val normalized = magnitude / 1500.0 * sensitivity                // 1500 dp/s = full deflection at 1.0x
+            val curved = Math.min(1.0, Math.pow(normalized, 1.0 + st.accel * 0.8))
+            val lift = Math.min(1.0, curved / 0.05)                          // fade in, so tiny movements do not jump
+            val out = (st.deadzone * lift + curved * (1 - st.deadzone)) * st.maxOutput
+            return if (speed < 0) -out else out
+        }
+
+        val x = 128 + Math.round(axis(vx, st.sensX.toDouble()) * 127).toInt()
+        val y = 128 + Math.round(axis(vy, st.sensY.toDouble()) * 127).toInt()
+        if (x != camOutX || y != camOutY) {
+            camOutX = x
+            camOutY = y
+            onCamera?.invoke(x, y)
+        }
+    }
+
+    /** Releases the camera finger (screen change, app going inactive). */
+    fun cancelCamera() = stopCamera()
 
     private fun clamp255(v: Float): Int = min(max(Math.round(v), 0), 255)
 

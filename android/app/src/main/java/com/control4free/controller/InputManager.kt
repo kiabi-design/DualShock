@@ -102,6 +102,9 @@ object InputManager {
     // Mouse look: accumulated movement is turned into stick deflection 60 times a second
     private var mouseAccumX = 0.0
     private var mouseAccumY = 0.0
+    // Touch camera (swipe on the right part of the screen): added on top of every other camera source
+    private var swipeRX = 128
+    private var swipeRY = 128
     private var mouseTimerRunning = false
     private var scrollClear: Runnable? = null
     private var mouseButtonsDown = 0
@@ -165,6 +168,17 @@ object InputManager {
     }
 
     /** Global camera inversion for every camera source (gyro, gamepad gyro, mouse, sticks). */
+    /**
+     * Touch camera: the deflection is summed with whatever else drives the right stick (gyro, the mouse or a
+     * physical stick), so they all work together.
+     */
+    fun setCameraSwipe(rx: Int, ry: Int) {
+        if (rx == swipeRX && ry == swipeRY) return
+        swipeRX = rx
+        swipeRY = ry
+        mergeAndEmit()
+    }
+
     fun setCameraInvert(x: Boolean, y: Boolean) {
         _cameraInvertX = x
         _cameraInvertY = y
@@ -1175,6 +1189,12 @@ object InputManager {
                     }
                 }
             }
+        }
+
+        // Touch camera (swipe to look): its deflection is summed with whatever else drives the right stick
+        if (swipeRX != 128 || swipeRY != 128) {
+            merged.rx = clamp255(merged.rx + (camX(swipeRX) - 128))
+            merged.ry = clamp255(merged.ry + (camY(swipeRY) - 128))
         }
 
         // The GYRO on-screen button only toggles gyro locally. It is not a PS4 button, and sending its

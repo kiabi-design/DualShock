@@ -7,8 +7,13 @@ import android.content.SharedPreferences
 object Prefs {
     private lateinit var sp: SharedPreferences
 
+    /** True when the app starts with no saved data at all: a new install, not an update. */
+    var isFreshInstall = false
+        private set
+
     fun init(context: Context) {
         sp = context.applicationContext.getSharedPreferences("control4free", Context.MODE_PRIVATE)
+        isFreshInstall = sp.all.isEmpty()
     }
 
     fun has(key: String) = sp.contains(key)
@@ -25,6 +30,8 @@ object Prefs {
     fun float(key: String, default: Float = 0f): Float =
         try { sp.getFloat(key, default) } catch (e: ClassCastException) { default }
     fun putFloat(key: String, value: Float) = sp.edit().putFloat(key, value).apply()
+
+    fun string(key: String, default: String): String = sp.getString(key, default) ?: default
 
     fun double(key: String, default: Double = 0.0): Double = float(key, default.toFloat()).toDouble()
     fun putDouble(key: String, value: Double) = putFloat(key, value.toFloat())
