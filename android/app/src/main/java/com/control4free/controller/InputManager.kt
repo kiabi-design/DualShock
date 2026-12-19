@@ -563,23 +563,47 @@ object InputManager {
         refreshDevices()
     }
 
-    /** Looks at every attached input device and keeps the first gamepad / keyboard / mouse. */
+    // A gamepad that has just been plugged in (cable) or paired (Bluetooth), or that the player has just pressed
+    // a button on, takes over from the one used before. -1 = nobody asked for a switch.
+    private var preferredPadId = -1
+    private val knownPadIds = HashSet<Int>()
+    private var padsSeeded = false
+
+    /** Looks at every attached input device and keeps one gamepad / keyboard / mouse. The newest gamepad wins. */
     fun refreshDevices() {
         var pad: InputDevice? = null
         var kb: InputDevice? = null
         var mouse: InputDevice? = null
         val ids = InputDevice.getDeviceIds()
+        val padIds = HashSet<Int>()
         for (id in ids) {
             val d = InputDevice.getDevice(id) ?: continue
-            if (pad == null && isGamepad(d)) pad = d
-            else if (kb == null && isKeyboard(d)) kb = d
+            if (isGamepad(d)) {
+                padIds.add(id)
+                if (pad == null) pad = d
+            } else if (kb == null && isKeyboard(d)) kb = d
             else if (mouse == null && isMouse(d)) mouse = d
         }
-        // Keep the gamepad that is already active as long as it is still attached.
-        val currentPad = connectedGamepad
-        if (currentPad != null) {
-            val still = ids.firstOrNull { it == currentPad.id }?.let { InputDevice.getDevice(it) }
-            if (still != null && isGamepad(still)) pad = still
+        // Remember which gamepads were already there: one that appears now (Xbox pad on a cable or over
+        // Bluetooth) is picked automatically. At app start nothing counts as new.
+        if (padsSeeded) {
+            for (id in padIds) if (id !in knownPadIds) preferredPadId = id
+        }
+        knownPadIds.retainAll(padIds)
+        knownPadIds.addAll(padIds)
+        padsSeeded = true
+        if (preferredPadId !in padIds) preferredPadId = -1
+
+        val preferred = if (preferredPadId >= 0) InputDevice.getDevice(preferredPadId) else null
+        if (preferred != null && isGamepad(preferred)) {
+            pad = preferred
+        } else {
+            // Keep the gamepad that is already active as long as it is still attached.
+            val currentPad = connectedGamepad
+            if (currentPad != null) {
+                val still = ids.firstOrNull { it == currentPad.id }?.let { InputDevice.getDevice(it) }
+                if (still != null && isGamepad(still)) pad = still
+            }
         }
 
         if (pad?.id != connectedGamepad?.id) {
@@ -698,11 +722,15 @@ object InputManager {
     private fun rebuildGamepad() {
         val s = PadState()
 
-        // Left stick / right stick (Android: +Y is down, which is also the PS4 convention)
-        s.lx = clamp255(128 + (gpLX * 127).toInt())
-        s.ly = clamp255(128 + (gpLY * 127).toInt())
-        s.rx = clamp255(128 + (gpRX * 127).toInt())
-        s.ry = clamp255(128 + (gpRY * 127).toInt())
+        // Left stick / right stick (Android: +Y is down, which is also the PS4 convention).
+        // Xbox sticks rest a few percent off center; without a deadzone that drift would permanently
+        // override the on-screen sticks, so the center is cut out and the rest is rescaled.
+        val (lx, ly) = stickWithDeadzone(gpLX, gpLY)
+        val (rx, ry) = stickWithDeadzone(gpRX, gpRY)
+        s.lx = clamp255(128 + (lx * 127).toInt())
+        s.ly = clamp255(128 + (ly * 127).toInt())
+        s.rx = clamp255(128 + (rx * 127).toInt())
+        s.ry = clamp255(128 + (ry * 127).toInt())
 
         // D-pad (hat axis or D-pad keys)
         if (gpHatY < -0.5f || KeyEvent.KEYCODE_DPAD_UP in gpKeys) s.buttons = s.buttons or Kind.UP.bit
@@ -723,8 +751,9 @@ object InputManager {
         val r2Key = KeyEvent.KEYCODE_BUTTON_R2 in gpKeys
         s.l2 = max((gpLT * 255).toInt(), if (l2Key) 255 else 0)
         s.r2 = max((gpRT * 255).toInt(), if (r2Key) 255 else 0)
-        if (l2Key) s.buttons = s.buttons or Kind.L2.bit
-        if (r2Key) s.buttons = s.buttons or Kind.R2.bit
+        // Xbox triggers are analog only: the digital L2 / R2 bit is set once they are pressed a little
+        if (l2Key || s.l2 > TRIGGER_PRESSED) s.buttons = s.buttons or Kind.L2.bit
+        if (r2Key || s.r2 > TRIGGER_PRESSED) s.buttons = s.buttons or Kind.R2.bit
 
         // Stick clicks
         if (KeyEvent.KEYCODE_BUTTON_THUMBL in gpKeys) s.buttons = s.buttons or Kind.L3.bit
@@ -734,9 +763,22 @@ object InputManager {
         if (KeyEvent.KEYCODE_BUTTON_START in gpKeys) s.buttons = s.buttons or Kind.OPTIONS.bit
         if (KeyEvent.KEYCODE_BUTTON_SELECT in gpKeys) s.buttons = s.buttons or Kind.SHARE.bit
         if (KeyEvent.KEYCODE_BUTTON_MODE in gpKeys) s.buttons = s.buttons or Kind.PS.bit
+        // Xbox Series "Share" (capture) button -> touchpad click
+        if (KeyEvent.KEYCODE_MEDIA_RECORD in gpKeys) s.buttons = s.buttons or Kind.TOUCHPAD.bit
 
         gamepadInput = s
         mergeAndEmit()
+    }
+
+    private const val STICK_DEADZONE = 0.12f
+    private const val TRIGGER_PRESSED = 30
+
+    /** Radial deadzone, the rest of the range is stretched back to 0...1 so the stick does not jump. */
+    private fun stickWithDeadzone(x: Float, y: Float): Pair<Float, Float> {
+        val len = hypot(x, y)
+        if (len <= STICK_DEADZONE) return 0f to 0f
+        val k = min(1f, (len - STICK_DEADZONE) / (1f - STICK_DEADZONE)) / len
+        return (x * k) to (y * k)
     }
 
     private val padKeyCodes = setOf(
@@ -744,6 +786,7 @@ object InputManager {
         KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
         KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
         KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_MODE,
+        KeyEvent.KEYCODE_MEDIA_RECORD,
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
     )
 
@@ -757,15 +800,27 @@ object InputManager {
     fun onKeyEvent(ev: KeyEvent, consume: Boolean): Boolean {
         if (ev.action != KeyEvent.ACTION_DOWN && ev.action != KeyEvent.ACTION_UP) return false
         val src = ev.source
-        val fromPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-            (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-            KeyEvent.isGamepadButton(ev.keyCode)
+        val padSource = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        val fromPad = padSource || KeyEvent.isGamepadButton(ev.keyCode)
         if (fromPad) {
+            // Some Xbox pads (older firmware over Bluetooth) send the View button as "Back": that is a gamepad
+            // button for us, not a request to leave the app.
+            val keyCode = if (padSource && ev.keyCode == KeyEvent.KEYCODE_BACK) KeyEvent.KEYCODE_BUTTON_SELECT else ev.keyCode
             adoptGamepad(ev.device)
-            val active = connectedGamepad
-            if (active != null && ev.deviceId != active.id) return false
-            if (ev.keyCode !in padKeyCodes) return false
-            if (ev.action == KeyEvent.ACTION_DOWN) gpKeys.add(ev.keyCode) else gpKeys.remove(ev.keyCode)
+            var active = connectedGamepad
+            if (active != null && ev.deviceId != active.id) {
+                // Pressing a button on another gamepad hands the control to it.
+                val d = ev.device
+                if (ev.action == KeyEvent.ACTION_DOWN && d != null && isGamepad(d)) {
+                    preferredPadId = d.id
+                    refreshDevices()
+                    active = connectedGamepad
+                }
+                if (active != null && ev.deviceId != active.id) return false
+            }
+            if (keyCode !in padKeyCodes) return false
+            if (ev.action == KeyEvent.ACTION_DOWN) gpKeys.add(keyCode) else gpKeys.remove(keyCode)
             rebuildGamepad()
             return consume
         }
@@ -1233,7 +1288,8 @@ object InputManager {
         add("R3", KeyEvent.KEYCODE_BUTTON_THUMBR in gpKeys)
         add("Home", KeyEvent.KEYCODE_BUTTON_MODE in gpKeys)
         add("Menu", KeyEvent.KEYCODE_BUTTON_START in gpKeys)
-        add("Select", KeyEvent.KEYCODE_BUTTON_SELECT in gpKeys)
+        add("View", KeyEvent.KEYCODE_BUTTON_SELECT in gpKeys)
+        add("Share", KeyEvent.KEYCODE_MEDIA_RECORD in gpKeys)
         return listOf(
             pad.name,
             "",
