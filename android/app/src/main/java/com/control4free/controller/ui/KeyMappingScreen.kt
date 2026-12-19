@@ -90,7 +90,7 @@ fun KeyMappingScreen(onDone: () -> Unit) {
         title = tr("Клавиатура", "Keyboard"),
         onDone = onDone,
         right = {
-            Text(tr("Сброс", "Reset"), color = Theme.systemBlue, fontSize = 17.sp,
+            Text(tr("Сброс", "Reset"), color = Theme.accent, fontSize = 17.sp,
                 modifier = Modifier.clickable { resetConfirm = true })
         },
     ) {
@@ -153,11 +153,11 @@ private fun SectionHeader(text: String) {
 @Composable
 private fun MappingRow(keyLabel: String, kindTitle: String, onKind: () -> Unit, onDelete: (() -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().height(56.dp).background(Color.White.copy(alpha = 0.05f)).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(56.dp).background(Theme.ink(0.05f)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(keyLabel, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(120.dp), maxLines = 1)
+        Text(keyLabel, color = Theme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(120.dp), maxLines = 1)
         Box(Modifier.weight(1f).clickable(onClick = onKind).padding(vertical = 8.dp), contentAlignment = Alignment.CenterEnd) {
             Text(kindTitle, color = Theme.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End, maxLines = 1)
         }

@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mouse
@@ -74,6 +77,7 @@ import com.control4free.controller.AppLanguage
 import com.control4free.controller.BuildConfig
 import com.control4free.controller.InputManager
 import com.control4free.controller.LayoutStore
+import com.control4free.controller.LayoutTemplates
 import com.control4free.controller.PS4Client
 import com.control4free.controller.Prefs
 import com.control4free.controller.tr
@@ -108,6 +112,8 @@ fun SettingsScreen(app: AppController) {
     var modal by remember { mutableStateOf<Modal?>(null) }
     var confirmResetLayout by remember { mutableStateOf(false) }
     var confirmResetAll by remember { mutableStateOf(false) }
+    var templateIndex by remember { mutableStateOf<Int?>(null) }
+    var renameIndex by remember { mutableStateOf<Int?>(null) }
     var showWhatsNew by remember { mutableStateOf(false) }
     val toast = remember { ToastState() }
     val updates = remember { UpdateState() }
@@ -222,6 +228,18 @@ fun SettingsScreen(app: AppController) {
                         RowDivider()
                         SwitchRow(tr("Подсветка DualShock 4", "DualShock 4 light bar"), tr("Свечение за кнопками цветом контроллера", "Glow behind the buttons in the controller color"),
                             "lightbarEnabled", true, Icons.Filled.Lightbulb, resetVersion)
+                    }
+                    SettingsSection(tr("Шаблоны раскладки", "Layout templates")) {
+                        for (i in 0 until LayoutTemplates.count) {
+                            if (i > 0) RowDivider()
+                            val active = i == LayoutTemplates.activeIndex
+                            RowView("${i + 1}. " + LayoutTemplates.name(i),
+                                icon = if (active) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                iconTint = if (active) Theme.accent else Theme.textTertiary,
+                                subtitle = LayoutTemplates.details(i),
+                                badgeText = if (active) tr("Активна", "Active") else null,
+                                showsChevron = true, onClick = { templateIndex = i })
+                        }
                     }
                     SettingsSection(tr("Раскладка", "Layout")) {
                         RowView(tr("Редактировать раскладку", "Edit Layout"), icon = Icons.Filled.Edit,
@@ -341,6 +359,20 @@ fun SettingsScreen(app: AppController) {
                             )
                         })
                     }
+                    SettingsSection(tr("Оформление", "Appearance")) {
+                        RowView(tr("Тема", "Theme"), icon = Icons.Filled.Contrast, trailing = {
+                            C4Select(
+                                options = listOf(tr("Чёрная", "Black"), tr("Белая", "White")),
+                                selectedIndex = if (Theme.light) 1 else 0,
+                                onSelect = { index ->
+                                    if ((index == 1) != Theme.light) {
+                                        Theme.set(index == 1)
+                                        toast.show(tr("Тема изменена", "Theme changed"))
+                                    }
+                                },
+                            )
+                        })
+                    }
                     SettingsSection(tr("Дополнительно", "Advanced")) {
                         SwitchRow(tr("Логирование", "Logging"), tr("Сохранять логи для отладки", "Save logs for debugging"),
                             "loggingEnabled", false, Icons.Filled.Description, resetVersion)
@@ -390,16 +422,24 @@ fun SettingsScreen(app: AppController) {
     if (confirmResetLayout) {
         AlertList(
             title = null,
-            message = tr("Вернуть расположение и размеры кнопок по умолчанию?", "Restore the default button layout and sizes?"),
+            message = tr("Вернуть активную раскладку («${LayoutTemplates.name(LayoutTemplates.activeIndex)}») к исходной?",
+                "Restore the active layout (“${LayoutTemplates.name(LayoutTemplates.activeIndex)}”) to its default?"),
             actions = listOf(
                 AlertAction(tr("Отмена", "Cancel"), ActionStyle.CANCEL),
                 AlertAction(tr("Сбросить", "Reset"), ActionStyle.DESTRUCTIVE) {
-                    LayoutStore.save(LayoutStore.defaults())
+                    LayoutTemplates.resetSlot(LayoutTemplates.activeIndex)
                     toast.show(tr("Раскладка сброшена", "Layout reset"))
                 },
             ),
             onDismiss = { confirmResetLayout = false },
         )
+    }
+    templateIndex?.let { i ->
+        TemplateActionsDialog(i, onChanged = { msg -> resetVersion++; tick++; if (msg != null) toast.show(msg) },
+            onRename = { renameIndex = i }, onDismiss = { templateIndex = null })
+    }
+    renameIndex?.let { i ->
+        RenameDialog(i, onSaved = { resetVersion++; tick++ }, onDismiss = { renameIndex = null })
     }
     UpdateUi(updates, appContext)
     if (showWhatsNew) WhatsNewDialog(onDone = { showWhatsNew = false })
@@ -411,7 +451,7 @@ fun SettingsScreen(app: AppController) {
             actions = listOf(
                 AlertAction(tr("Отмена", "Cancel"), ActionStyle.CANCEL),
                 AlertAction(tr("Сбросить всё", "Reset All"), ActionStyle.DESTRUCTIVE) {
-                    LayoutStore.save(LayoutStore.defaults())
+                    LayoutTemplates.resetAll()
                     InputManager.setupDefaultKeyMapping()
                     InputManager.resetGyroSteeringSettings()
                     InputManager.setCameraInvert(x = false, y = false)
@@ -463,7 +503,7 @@ private fun TopBar(page: SettingsPage, onBack: () -> Unit, onInfo: () -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             Text("‹ " + (if (page == SettingsPage.ROOT) tr("Назад", "Back") else SettingsPage.ROOT.title),
-                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                color = Theme.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         Text(page.title, color = Theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, modifier = Modifier.weight(1f))

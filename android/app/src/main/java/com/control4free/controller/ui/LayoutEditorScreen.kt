@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,8 @@ class EditState {
     var selected by mutableStateOf<Kind?>(null)
     var scale by mutableFloatStateOf(1f)
     var opacity by mutableFloatStateOf(1f)
+    var roundness by mutableFloatStateOf(0.45f)
+    var stretchLog by mutableFloatStateOf(0f)   // log2 of the stretch: -1 .. 1
     var rev by mutableIntStateOf(0)
     var barOnTop by mutableStateOf(false)
 
@@ -52,6 +55,8 @@ class EditState {
             selected = k
             scale = v.selectedScale ?: 1f
             opacity = if (k != null) (v.selectedOpacity ?: 1f) else 1f
+            roundness = v.selectedRoundness ?: 0.45f
+            stretchLog = (Math.log((v.selectedStretch ?: 1f).toDouble()) / Math.log(2.0)).toFloat()
             rev++
         }
         v.onLayoutChange = {
@@ -76,12 +81,16 @@ fun EditBar(
     val hidden = pad?.hiddenKinds ?: emptyList()
     val hasSelection = state.selected != null
 
-    Row(
+    Column(
         modifier
             .widthIn(max = 760.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.78f))
+            .background(Theme.shade(0.78f))
             .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+    Row(
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -93,7 +102,7 @@ fun EditBar(
 
         Text(
             state.selected?.title ?: tr("Выберите кнопку", "Pick a control"),
-            color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            color = Theme.ink(0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp),
         )
         C4Slider(
@@ -102,7 +111,7 @@ fun EditBar(
             onChange = { state.scale = it; pad?.setSelectedScale(it) },
             onDone = { pad?.commitLayout() },
         )
-        Text(tr("Прозрачность", "Opacity"), color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(tr("Прозрачность", "Opacity"), color = Theme.ink(0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         C4Slider(
             value = state.opacity, min = 0f, max = 1f, enabled = hasSelection,
             modifier = Modifier.weight(1f).widthIn(min = 60.dp),
@@ -111,8 +120,34 @@ fun EditBar(
         )
         SmallButton(
             tr("Убрать", "Remove"), { pad?.hideSelected() },
-            textColor = Color(1f, 0.5f, 0.5f), enabled = hasSelection,
+            textColor = Theme.destructive, enabled = hasSelection,
         )
+    }
+    if (state.selected?.supportsShape == true) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(tr("Форма: квадрат ↔ круг", "Shape: square ↔ round"), color = Theme.ink(0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            C4Slider(
+                value = state.roundness, min = 0f, max = 1f, enabled = true,
+                modifier = Modifier.weight(1f).widthIn(min = 60.dp),
+                onChange = { state.roundness = it; pad?.setSelectedRoundness(it) },
+                onDone = { pad?.commitLayout() },
+            )
+            Text(tr("Растяжение", "Stretch"), color = Theme.ink(0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            C4Slider(
+                value = state.stretchLog, min = -1f, max = 1f, enabled = true,
+                modifier = Modifier.weight(1f).widthIn(min = 60.dp),
+                onChange = { state.stretchLog = it; pad?.setSelectedStretch(Math.pow(2.0, it.toDouble()).toFloat()) },
+                onDone = { pad?.commitLayout() },
+            )
+            SmallButton(tr("Для всех", "Use this shape for all"), {
+                pad?.applySelectedShapeToAll()
+            })
+        }
+    }
     }
 
     if (addSheet) {
@@ -166,13 +201,13 @@ fun LayoutEditorScreen(app: AppController, onClose: () -> Unit) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Box(
                     Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onClose)
+                        .background(Theme.shade(0.35f)).clickable(onClick = onClose)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text(tr("Закрыть", "Close"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                ) { Text(tr("Закрыть", "Close"), color = Theme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
 
                 Text(
                     tr("Редактор раскладки", "Layout Editor"),
-                    color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = Theme.ink(0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
                 )
 

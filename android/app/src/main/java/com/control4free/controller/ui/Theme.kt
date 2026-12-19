@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import com.control4free.controller.Prefs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,25 +35,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** Palette of the iOS app (Model.swift Theme + the SettingsViewController theme extension). */
+/** Black and white palette of the iOS app (Model.swift AppTheme + Theme). Every color follows the active design. */
 object Theme {
-    val background = Color(2 / 255f, 11 / 255f, 31 / 255f)
-    val accent = Color(0.12f, 0.4f, 0.95f)
-    val warning = Color(1f, 0.78f, 0.4f)
+    /** True = the white design. Backed by Compose state so every screen redraws when it changes. */
+    var light by mutableStateOf(false)
+        private set
 
-    val surface = Color(10 / 255f, 20 / 255f, 50 / 255f)
-    val surfaceElevated = Color(15 / 255f, 30 / 255f, 65 / 255f)
-    val surfaceHighlight = Color(25 / 255f, 45 / 255f, 85 / 255f)
-    val border = Color.White.copy(alpha = 0.12f)
-    val textPrimary = Color.White
-    val textSecondary = Color.White.copy(alpha = 0.7f)
-    val textTertiary = Color.White.copy(alpha = 0.45f)
-    val switchOff = Color(30 / 255f, 50 / 255f, 80 / 255f)
-    val destructive = Color(1f, 0.4f, 0.4f)
+    fun load() {
+        light = Prefs.string("appTheme") == "light"
+    }
+
+    fun set(isLight: Boolean) {
+        Prefs.putString("appTheme", if (isLight) "light" else "dark")
+        light = isLight
+    }
+
+    private fun g(white: Float, alpha: Float = 1f) = Color(white, white, white, alpha)
+
+    val background: Color get() = if (light) Color.White else Color.Black
+    val surface: Color get() = if (light) g(0.95f) else g(0.07f)
+    val surfaceElevated: Color get() = if (light) g(0.92f) else g(0.10f)
+    val surfaceHighlight: Color get() = if (light) g(0.86f) else g(0.17f)
+    val border: Color get() = if (light) g(0f, 0.12f) else g(1f, 0.14f)
+    val textPrimary: Color get() = if (light) Color.Black else Color.White
+    val textSecondary: Color get() = if (light) g(0f, 0.65f) else g(1f, 0.7f)
+    val textTertiary: Color get() = if (light) g(0f, 0.45f) else g(1f, 0.45f)
+    val switchOff: Color get() = if (light) g(0.82f) else g(0.23f)
+    val destructive: Color get() = if (light) Color(0.85f, 0.15f, 0.15f) else Color(1f, 0.4f, 0.4f)
+    /** The main emphasis color: white in the black design, black in the white one. */
+    val accent: Color get() = if (light) Color.Black else Color.White
+    /** Text and icons placed on top of the accent color. */
+    val onAccent: Color get() = if (light) Color.White else Color.Black
+    val warning: Color get() = if (light) Color(0.75f, 0.45f, 0f) else Color(1f, 0.78f, 0.4f)
+
+    /** Foreground ink with the given opacity (white on black, black on white). */
+    fun ink(alpha: Float): Color = if (light) g(0f, alpha) else g(1f, alpha)
+
+    /** The opposite of ink: translucent panels laid over the game screen. */
+    fun shade(alpha: Float): Color = if (light) g(1f, alpha) else g(0f, alpha)
 
     val systemGreen = Color(52 / 255f, 199 / 255f, 89 / 255f)
     val systemYellow = Color(1f, 204 / 255f, 0f)
-    val systemBlue = Color(10 / 255f, 132 / 255f, 255 / 255f)
 
     /**
      * Horizontal margin of the settings cards. The iOS code lays cards out edge to edge (0);
@@ -63,15 +87,15 @@ object Theme {
 @Composable
 fun C4Theme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = (if (Theme.light) lightColorScheme() else darkColorScheme()).copy(
             primary = Theme.accent,
             background = Theme.background,
             surface = Theme.surface,
-            onSurface = Color.White,
-            onBackground = Color.White,
+            onSurface = Theme.textPrimary,
+            onBackground = Theme.textPrimary,
         )
     ) {
-        Surface(color = Theme.background, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
+        Surface(color = Theme.background, contentColor = Theme.textPrimary, modifier = Modifier.fillMaxSize()) {
             content()
         }
     }
@@ -92,13 +116,13 @@ fun C4Button(
         modifier = modifier
             .height(height)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (filled) Theme.accent else Color.White.copy(alpha = 0.1f))
+            .background(if (filled) Theme.accent else Theme.ink(0.1f))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.35f),
+            color = if (enabled) (if (filled) Theme.onAccent else Theme.textPrimary) else Theme.ink(0.35f),
             fontSize = fontSize.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -113,8 +137,8 @@ fun SmallButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    background: Color = Color.White.copy(alpha = 0.14f),
-    textColor: Color = Color.White,
+    background: Color = Theme.ink(0.14f),
+    textColor: Color = Theme.textPrimary,
     enabled: Boolean = true,
 ) {
     Box(
@@ -127,7 +151,7 @@ fun SmallButton(
     ) {
         Text(
             text,
-            color = if (enabled) textColor else Color.White.copy(alpha = 0.3f),
+            color = if (enabled) (if (background == Theme.accent) Theme.onAccent else textColor) else Theme.ink(0.3f),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -137,7 +161,7 @@ fun SmallButton(
 
 @Composable
 fun C4Spinner(modifier: Modifier = Modifier) {
-    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = modifier)
+    CircularProgressIndicator(color = Theme.textPrimary, strokeWidth = 2.dp, modifier = modifier)
 }
 
 /** A toast that fades in, stays, then fades out (iOS: 0.15 s in, 1.4-1.8 s hold, 0.25 s out). */

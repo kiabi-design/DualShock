@@ -47,14 +47,14 @@ fun InfoDialog(title: String, text: String, actions: List<AlertAction>, onDismis
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Text(text, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
+                    Text(title, color = Theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(text, color = Theme.ink(0.9f), fontSize = 14.sp, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
                 }
                 for (a in actions) {
                     Box(Modifier.fillMaxWidth().height(Dp.Hairline).background(Theme.border))
                     Box(Modifier.fillMaxWidth().height(44.dp).clickable { onDismiss(); a.onClick() }, contentAlignment = Alignment.Center) {
                         Text(
-                            a.title, color = Theme.systemBlue, fontSize = 17.sp,
+                            a.title, color = Theme.accent, fontSize = 17.sp,
                             fontWeight = if (a.style == ActionStyle.CANCEL) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }

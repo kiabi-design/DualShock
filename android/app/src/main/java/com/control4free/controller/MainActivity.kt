@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
             else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         // The gamepad screens are full screen (no status bar, no navigation bar).
-        LaunchedEffect(screen.landscape) { applySystemBars(hide = screen.landscape) }
+        LaunchedEffect(screen.landscape, com.control4free.controller.ui.Theme.light) { applySystemBars(hide = screen.landscape) }
 
         val modifier = if (screen.landscape) Modifier.fillMaxSize()
         else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -79,8 +79,8 @@ class MainActivity : ComponentActivity() {
     private fun applySystemBars(hide: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
+        controller.isAppearanceLightStatusBars = com.control4free.controller.ui.Theme.light
+        controller.isAppearanceLightNavigationBars = com.control4free.controller.ui.Theme.light
         if (hide) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
     }
 

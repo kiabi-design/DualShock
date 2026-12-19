@@ -180,7 +180,7 @@ fun C4Switch(isOn: Boolean, modifier: Modifier = Modifier) {
                 .shadow(2.dp, CircleShape)
                 .size(20.dp)
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(if (isOn) Theme.onAccent else Color.White)
         )
     }
 }
@@ -262,9 +262,9 @@ fun C4Slider(
             val progress = if (range > 0) ((value - min) / range).coerceIn(0f, 1f) else 0f
             val thumbX = trackX + progress * trackW
             val r = CornerRadius(trackHeightPx / 2)
-            drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(trackX, cy - trackHeightPx / 2), Size(trackW, trackHeightPx), r)
+            drawRoundRect(Theme.ink(0.18f), Offset(trackX, cy - trackHeightPx / 2), Size(trackW, trackHeightPx), r)
             drawRoundRect(Theme.accent, Offset(trackX, cy - trackHeightPx / 2), Size(thumbX - trackX, trackHeightPx), r)
-            drawCircle(Color.Black.copy(alpha = 0.3f), thumbPx / 2, Offset(thumbX, cy + 2f))
+            drawCircle(Theme.shade(0.3f), thumbPx / 2, Offset(thumbX, cy + 2f))
             drawCircle(Color.White, thumbPx / 2, Offset(thumbX, cy))
         }
     }
@@ -326,9 +326,9 @@ fun C4Select(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(Theme.surfaceElevated)) {
             options.forEachIndexed { index, title ->
                 DropdownMenuItem(
-                    text = { Text(title, color = Color.White) },
+                    text = { Text(title, color = Theme.textPrimary) },
                     leadingIcon = {
-                        if (index == selectedIndex) Icon(Icons.Filled.Check, null, tint = Color.White)
+                        if (index == selectedIndex) Icon(Icons.Filled.Check, null, tint = Theme.textPrimary)
                         else Spacer(Modifier.size(24.dp))
                     },
                     onClick = { open = false; onSelect(index) },
@@ -342,7 +342,7 @@ fun C4Select(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit)
 @Composable
 fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(8.dp)
-    Row(modifier.clip(shape).background(Color.White.copy(alpha = 0.12f)).padding(2.dp)) {
+    Row(modifier.clip(shape).background(Theme.ink(0.12f)).padding(2.dp)) {
         options.forEachIndexed { i, title ->
             Box(
                 Modifier
@@ -353,7 +353,7 @@ fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(title, color = if (i == selectedIndex) Theme.onAccent else Theme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -373,8 +373,8 @@ fun AlertList(title: String?, message: String?, actions: List<AlertAction>, onDi
             Column(Modifier.heightIn(max = 420.dp)) {
                 if (title != null || message != null) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (title != null) Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                        if (message != null) Text(message, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        if (title != null) Text(title, color = Theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        if (message != null) Text(message, color = Theme.textPrimary, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -386,7 +386,7 @@ fun AlertList(title: String?, message: String?, actions: List<AlertAction>, onDi
                         ) {
                             Text(
                                 a.title,
-                                color = if (a.style == ActionStyle.DESTRUCTIVE) Theme.destructive else Theme.systemBlue,
+                                color = if (a.style == ActionStyle.DESTRUCTIVE) Theme.destructive else Theme.accent,
                                 fontSize = 17.sp,
                                 fontWeight = if (a.style == ActionStyle.CANCEL) FontWeight.SemiBold else FontWeight.Normal,
                             )
@@ -413,10 +413,10 @@ fun ModalScaffold(
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Box(Modifier.fillMaxWidth().height(48.dp)) {
                     Text(
-                        doneLabel, color = Theme.systemBlue, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        doneLabel, color = Theme.accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.CenterStart).clickable(onClick = onDone).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
-                    Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
+                    Text(title, color = Theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
                     Box(Modifier.align(Alignment.CenterEnd).padding(horizontal = 16.dp)) { right?.invoke() }
                 }
                 content()

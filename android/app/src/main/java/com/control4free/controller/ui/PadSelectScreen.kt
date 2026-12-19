@@ -71,7 +71,7 @@ fun PadSelectScreen(app: AppController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(tr("Выберите контроллер", "Choose a controller"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(tr("Выберите контроллер", "Choose a controller"), color = Theme.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (i in 0 until 4) {
@@ -86,7 +86,7 @@ fun PadSelectScreen(app: AppController) {
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            messageColor = Color.White.copy(alpha = 0.8f)
+                            messageColor = Theme.ink(0.8f)
                             message = tr("Создаю контроллер на PS4… это может занять до 20 секунд.",
                                 "Creating the controller on the PS4… this can take up to 20 seconds.")
                             spinning = true

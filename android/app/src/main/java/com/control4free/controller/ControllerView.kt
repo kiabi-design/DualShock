@@ -194,8 +194,14 @@ class ControllerView(context: Context) : View(context) {
     fun frameFor(kind: Kind): RectF {
         val l = config[kind] ?: return RectF()
         val a = area()
-        val w = kind.baseW * density * l.scale
-        val h = kind.baseH * density * l.scale
+        var w = kind.baseW * density * l.scale
+        var h = kind.baseH * density * l.scale
+        if (kind.supportsShape) {
+            // Stretch keeps the area: wider = lower, narrower = taller
+            val ratio = Math.sqrt(l.stretch.coerceIn(0.5f, 2f).toDouble()).toFloat()
+            w *= ratio
+            h /= ratio
+        }
         val cx = a.left + a.width() * l.cx
         val cy = a.top + a.height() * l.cy
         return RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
@@ -506,6 +512,41 @@ class ControllerView(context: Context) : View(context) {
         invalidate()
     }
 
+    val selectedSupportsShape: Boolean get() = selected?.supportsShape ?: false
+    val selectedRoundness: Float? get() = selected?.let { k -> config[k]?.roundness(k) }
+    val selectedStretch: Float? get() = selected?.let { config[it]?.stretch }
+
+    fun setSelectedRoundness(value: Float) {
+        val k = selected ?: return
+        if (!k.supportsShape) return
+        val l = config[k] ?: return
+        config[k] = l.copy(corner = value.coerceIn(0f, 1f))
+        invalidate()
+    }
+
+    fun setSelectedStretch(value: Float) {
+        val k = selected ?: return
+        if (!k.supportsShape) return
+        val l = config[k] ?: return
+        config[k] = l.copy(stretch = value.coerceIn(0.5f, 2f))
+        invalidate()
+    }
+
+    /** Gives every button the shape (roundness and stretch) of the selected one. */
+    fun applySelectedShapeToAll() {
+        val k = selected ?: return
+        if (!k.supportsShape) return
+        val source = config[k] ?: return
+        val corner = source.roundness(k)
+        for (other in order) {
+            if (!other.supportsShape) continue
+            val l = config[other] ?: continue
+            config[other] = l.copy(corner = corner, stretch = source.stretch)
+        }
+        invalidate()
+        commitLayout()
+    }
+
     fun commitLayout() {
         onLayoutChange?.invoke(HashMap(config))
     }
@@ -531,7 +572,7 @@ class ControllerView(context: Context) : View(context) {
     }
 
     fun resetLayout() {
-        config = LayoutStore.defaults()
+        config = LayoutTemplates.preset(LayoutTemplates.activeIndex)
         select(null)
         invalidate()
         commitLayout()
@@ -552,7 +593,9 @@ class ControllerView(context: Context) : View(context) {
     }
     private val path = Path()
 
-    private fun white(alpha: Float): Int = ColorUtils.setAlphaComponent(0xFFFFFFFF.toInt(), (alpha.coerceIn(0f, 1f) * 255).toInt())
+    /** Foreground ink: white on the black design, black on the white one (iOS Theme.ink). */
+    private fun white(alpha: Float): Int =
+        ColorUtils.setAlphaComponent(if (com.control4free.controller.ui.Theme.light) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), (alpha.coerceIn(0f, 1f) * 255).toInt())
 
     // DualShock 4 light bar: a soft glow from the top of the screen, always behind the controls
     enum class Light { OFF, WAITING, ON }
@@ -607,7 +650,7 @@ class ControllerView(context: Context) : View(context) {
             val f = frameFor(kind)
             canvas.save()
             canvas.translate(f.left, f.top)
-            drawElement(canvas, kind, f.width(), f.height(), l.opacity)
+            drawElement(canvas, kind, f.width(), f.height(), l.opacity, l.roundness(kind))
             canvas.restore()
         }
     }
@@ -615,7 +658,7 @@ class ControllerView(context: Context) : View(context) {
     private fun isPressed(kind: Kind): Boolean =
         kind in pressedSet || kind in latchedKinds || (kind == Kind.TOUCHPAD && clicking)
 
-    private fun drawElement(c: Canvas, kind: Kind, w: Float, h: Float, o: Float) {
+    private fun drawElement(c: Canvas, kind: Kind, w: Float, h: Float, o: Float, roundness: Float) {
         val inset = 2 * density
         val b = RectF(inset, inset, w - inset, h - inset)
         val pressed = isPressed(kind)
@@ -624,9 +667,9 @@ class ControllerView(context: Context) : View(context) {
         when (kind) {
             Kind.LEFT_STICK, Kind.RIGHT_STICK -> drawStick(c, kind, b, stroke, o)
             Kind.TOUCHPAD -> drawTouchpad(c, b, fill, stroke, o)
-            Kind.TRIANGLE, Kind.CIRCLE, Kind.CROSS, Kind.SQUARE -> drawFace(c, kind, b, fill, stroke, o)
-            Kind.UP, Kind.RIGHT, Kind.DOWN, Kind.LEFT -> drawDirection(c, kind, b, fill, stroke, o)
-            else -> drawLabelled(c, kind, b, fill, stroke, o)
+            Kind.TRIANGLE, Kind.CIRCLE, Kind.CROSS, Kind.SQUARE -> drawFace(c, kind, b, fill, stroke, o, roundness)
+            Kind.UP, Kind.RIGHT, Kind.DOWN, Kind.LEFT -> drawDirection(c, kind, b, fill, stroke, o, roundness)
+            else -> drawLabelled(c, kind, b, fill, stroke, o, roundness)
         }
         if (selected == kind) {
             outline(c, w, h, 0xFFFFFF00.toInt(), 3 * density, dashed = false)
@@ -689,13 +732,20 @@ class ControllerView(context: Context) : View(context) {
         }
     }
 
-    private fun drawFace(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float) {
-        val r = min(b.width(), b.height()) / 2
+    /** The body of a button: corner radius follows the roundness (half of the short side = round). */
+    private fun bodyRadius(b: RectF, roundness: Float): Float = roundness * min(b.width(), b.height()) / 2
+
+    private fun drawBody(c: Canvas, b: RectF, fill: Int, stroke: Int, roundness: Float) {
+        val radius = bodyRadius(b, roundness)
         fillPaint.color = fill
-        c.drawCircle(b.centerX(), b.centerY(), r, fillPaint)
+        c.drawRoundRect(b, radius, radius, fillPaint)
         strokePaint.color = stroke
         strokePaint.strokeWidth = 2 * density
-        c.drawCircle(b.centerX(), b.centerY(), r, strokePaint)
+        c.drawRoundRect(b, radius, radius, strokePaint)
+    }
+
+    private fun drawFace(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float, roundness: Float) {
+        drawBody(c, b, fill, stroke, roundness)
 
         val cx = b.centerX()
         val cy = b.centerY()
@@ -730,13 +780,8 @@ class ControllerView(context: Context) : View(context) {
         c.drawPath(path, strokePaint)
     }
 
-    private fun drawDirection(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float) {
-        val radius = 12 * density
-        fillPaint.color = fill
-        c.drawRoundRect(b, radius, radius, fillPaint)
-        strokePaint.color = stroke
-        strokePaint.strokeWidth = 2 * density
-        c.drawRoundRect(b, radius, radius, strokePaint)
+    private fun drawDirection(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float, roundness: Float) {
+        drawBody(c, b, fill, stroke, roundness)
 
         val s = min(b.width(), b.height()) * 0.2f
         val angle = when (kind) {
@@ -758,20 +803,9 @@ class ControllerView(context: Context) : View(context) {
         c.restore()
     }
 
-    private fun drawLabelled(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float) {
-        val round = kind == Kind.PS || kind == Kind.L3 || kind == Kind.R3
-        fillPaint.color = fill
-        strokePaint.color = stroke
-        strokePaint.strokeWidth = 2 * density
-        if (round) {
-            val r = min(b.width(), b.height()) / 2
-            c.drawCircle(b.centerX(), b.centerY(), r, fillPaint)
-            c.drawCircle(b.centerX(), b.centerY(), r, strokePaint)
-        } else {
-            val radius = 10 * density
-            c.drawRoundRect(b, radius, radius, fillPaint)
-            c.drawRoundRect(b, radius, radius, strokePaint)
-        }
+    private fun drawLabelled(c: Canvas, kind: Kind, b: RectF, fill: Int, stroke: Int, o: Float, roundness: Float) {
+        val round = roundness > 0.85f
+        drawBody(c, b, fill, stroke, roundness)
         val size = max(10 * density, min(b.width(), b.height()) * (if (round) 0.36f else 0.42f))
         drawText(c, kind.label, b, size, o)
     }

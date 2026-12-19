@@ -71,6 +71,7 @@ fun ControllerScreen(app: AppController) {
     var cameraOpen by remember { mutableStateOf(false) }
     var tutorial by remember { mutableStateOf(WhatsNew.tutorialPending) }
     var keymapOpen by remember { mutableStateOf(false) }
+    var layoutsOpen by remember { mutableStateOf(false) }
     var padLost by remember { mutableStateOf(false) }
     var alertText by remember { mutableStateOf<String?>(null) }
 
@@ -226,11 +227,11 @@ fun ControllerScreen(app: AppController) {
             if (!editing) {
                 Box(
                     Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
-                        .clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(alpha = 0.35f))
+                        .clip(RoundedCornerShape(11.dp)).background(Theme.shade(0.35f))
                         .clickable { menuOpen = true }
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
-                    Text("● $statusText   ⋯", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text("● $statusText   ⋯", color = Theme.ink(0.75f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
 
@@ -264,8 +265,8 @@ fun ControllerScreen(app: AppController) {
 
             // Toast
             ToastHost(toast, holdMs = 1400, modifier = Modifier.align(Alignment.TopCenter).padding(top = 36.dp)) { text ->
-                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Theme.shade(0.78f)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Text(text, color = Theme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -280,6 +281,7 @@ fun ControllerScreen(app: AppController) {
             title = "Control4Free", message = null,
             actions = listOf(
                 AlertAction(tr("Редактировать кнопки", "Edit buttons")) { gyroOpen = false; cameraOpen = false; editing = true },
+                AlertAction(tr("Раскладки…", "Layouts…")) { layoutsOpen = true },
                 AlertAction(tr("Гироскоп…", "Gyroscope…")) { gyroSync++; cameraOpen = false; gyroOpen = true },
                 AlertAction(tr("Сенсорная камера…", "Touch camera…")) { gyroOpen = false; cameraOpen = true },
                 AlertAction(tr("Калибровать гироскоп", "Calibrate gyroscope")) { calibrateGyro() },
@@ -302,6 +304,7 @@ fun ControllerScreen(app: AppController) {
         )
     }
 
+    if (layoutsOpen) LayoutsPicker(onPicked = { toast.show(it) }, onDismiss = { layoutsOpen = false })
     if (keymapOpen) KeyMappingScreen(onDone = { keymapOpen = false })
 
     if (padLost) {
@@ -338,12 +341,12 @@ private fun GyroPanel(
 
     Column(
         modifier.widthIn(max = 640.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.78f))
+            .clip(RoundedCornerShape(12.dp)).background(Theme.shade(0.78f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tr("Гироскоп", "Gyroscope"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("Гироскоп", "Gyroscope"), color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Segmented(
                 options = listOf(tr("Выкл", "Off"), tr("Левый стик", "Left Stick"), tr("Правый стик", "Right Stick")),
                 selectedIndex = mode,
@@ -385,8 +388,8 @@ private fun GyroPanel(
 private fun GyroSlider(label: String, valueText: String, value: Float, min: Float, max: Float, modifier: Modifier, onChange: (Float) -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(valueText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = Theme.ink(0.85f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(valueText, color = Theme.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         C4Slider(value = value, min = min, max = max, onChange = onChange, modifier = Modifier.fillMaxWidth())
     }
@@ -399,15 +402,15 @@ private fun CameraPanel(onDone: () -> Unit, modifier: Modifier = Modifier) {
 
     Column(
         modifier.widthIn(max = 680.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.78f))
+            .clip(RoundedCornerShape(12.dp)).background(Theme.shade(0.78f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(tr("Сенсорная камера", "Touch camera"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("Сенсорная камера", "Touch camera"), color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 tr("Ведите пальцем справа: скорость пальца = скорость камеры", "Swipe on the right: finger speed = camera speed"),
-                color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 2, modifier = Modifier.weight(1f),
+                color = Theme.ink(0.6f), fontSize = 11.sp, maxLines = 2, modifier = Modifier.weight(1f),
             )
             Box(Modifier.clickable { enabled = !enabled; TouchCamera.setEnabled(enabled) }) { C4Switch(enabled) }
             SmallButton(tr("Готово", "Done"), onDone, background = Theme.accent)

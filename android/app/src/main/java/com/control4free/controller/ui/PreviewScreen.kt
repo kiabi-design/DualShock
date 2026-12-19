@@ -50,23 +50,23 @@ fun PreviewScreen(app: AppController) {
             // Back button
             Box(
                 Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 8.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.35f))
+                    .clip(RoundedCornerShape(10.dp)).background(Theme.shade(0.35f))
                     .clickable { app.showConnect(autoConnect = false) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text("← " + tr("Назад", "Back"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text("← " + tr("Назад", "Back"), color = Theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             }
 
             Text(
                 tr("Предпросмотр геймпада", "Gamepad Preview"),
-                color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                color = Theme.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
             )
 
             Text(
                 tr("Нажимайте кнопки — это только предпросмотр, на PS4 данные не уходят",
                     "Press buttons — this is preview only, no data sent to PS4"),
-                color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, textAlign = TextAlign.Center,
+                color = Theme.ink(0.6f), fontSize = 14.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
             )
         }

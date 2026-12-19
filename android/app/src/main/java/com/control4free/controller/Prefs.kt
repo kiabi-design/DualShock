@@ -31,6 +31,10 @@ object Prefs {
         try { sp.getFloat(key, default) } catch (e: ClassCastException) { default }
     fun putFloat(key: String, value: Float) = sp.edit().putFloat(key, value).apply()
 
+    fun int(key: String, default: Int = 0): Int =
+        try { sp.getInt(key, default) } catch (e: ClassCastException) { default }
+    fun putInt(key: String, value: Int) = sp.edit().putInt(key, value).apply()
+
     fun string(key: String, default: String): String = sp.getString(key, default) ?: default
 
     fun double(key: String, default: Double = 0.0): Double = float(key, default.toFloat()).toDouble()

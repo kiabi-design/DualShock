@@ -41,7 +41,7 @@ fun InputTestScreen(onDone: () -> Unit) {
             for (block in listOf(InputManager.gamepadTestLines(), InputManager.keyboardTestLines(), InputManager.mouseTestLines())) {
                 Text(
                     block.joinToString("\n"),
-                    color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
+                    color = Theme.ink(0.9f), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
                 androidx.compose.foundation.layout.Spacer(Modifier.height(24.dp))

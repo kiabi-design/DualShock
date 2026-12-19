@@ -138,7 +138,7 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
 
     fun connect(to: String) {
         Prefs.putString(HOST_KEY, to)
-        statusColor = Color.White.copy(alpha = 0.8f)
+        statusColor = Theme.ink(0.8f)
         status = tr("Подключаюсь к $to…", "Connecting to $to…")
         spinning = true
         connectEnabled = false
@@ -169,7 +169,7 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
     }
 
     fun findTapped() {
-        statusColor = Color.White.copy(alpha = 0.8f)
+        statusColor = Theme.ink(0.8f)
         status = tr("Ищу PS4…", "Looking for your PS4…")
         spinning = true
         findEnabled = false
@@ -194,7 +194,7 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
             status = tr("Введите IP-адрес PS4", "Enter PS4 IP address")
             return
         }
-        statusColor = Color.White.copy(alpha = 0.8f)
+        statusColor = Theme.ink(0.8f)
         status = tr("Проверяю соединение…", "Testing connection…")
         testEnabled = false
         client.testConnection(h) { success, message ->
@@ -260,19 +260,19 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Control4Free", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text("Control4Free", color = Theme.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(
                     tr("Введите IP-адрес PS4 (его показывает приложение Control4Free на консоли) или найдите её автоматически.",
                         "Enter the PS4's IP address (shown by the Control4Free app on the console) or let the app find it."),
-                    color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, textAlign = TextAlign.Center,
+                    color = Theme.ink(0.7f), fontSize = 15.sp, textAlign = TextAlign.Center,
                 )
 
                 BasicTextField(
                     value = host,
                     onValueChange = { host = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 20.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
-                    cursorBrush = SolidColor(Color.White),
+                    textStyle = TextStyle(color = Theme.textPrimary, fontSize = 20.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(Theme.textPrimary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { connectTapped() }),
                     modifier = Modifier.fillMaxWidth(),
@@ -280,13 +280,13 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
                         val shape = RoundedCornerShape(8.dp)
                         Box(
                             Modifier.fillMaxWidth().height(48.dp).clip(shape)
-                                .background(Color.White.copy(alpha = 0.1f))
-                                .border(1.dp, Color.White.copy(alpha = 0.2f), shape)
+                                .background(Theme.ink(0.1f))
+                                .border(1.dp, Theme.ink(0.2f), shape)
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (host.isEmpty()) {
-                                Text("192.168.1.20", color = Color.White.copy(alpha = 0.35f), fontSize = 20.sp, fontFamily = FontFamily.Monospace)
+                                Text("192.168.1.20", color = Theme.ink(0.35f), fontSize = 20.sp, fontFamily = FontFamily.Monospace)
                             }
                             inner()
                         }
@@ -326,9 +326,9 @@ fun ConnectScreen(app: AppController, autoConnect: Boolean) {
 @Composable
 private fun TopPill(text: String, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.1f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(10.dp)).background(Theme.ink(0.1f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = Theme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 

@@ -11,6 +11,7 @@ class C4FApp : Application() {
         super.onCreate()
         Prefs.init(this)
         Lang.load()
+        com.control4free.controller.ui.Theme.load()
         InputManager.init(this)
         NetworkBinder.start(this)
         controller = AppController(this)
