@@ -498,12 +498,16 @@ final class InputManager {
         // Prefer gamepads over other controller types (mouse, keyboard via GCController)
         guard controller.extendedGamepad != nil || controller.microGamepad != nil else { return }
 
-        // If we already have a gamepad, keep the first one (could add multi-gamepad support later)
-        if connectedGamepad == nil {
-            connectedGamepad = controller
-            setupGamepadInputs(controller)
-            onGamepadStateChange?(controller)
+        // A full gamepad (Xbox, DualShock, DualSense, ...) that has just been plugged in or paired takes over
+        // from the previous one at once. A remote-style micro gamepad never replaces a full one.
+        if let current = connectedGamepad {
+            if current === controller { return }
+            if controller.extendedGamepad == nil && current.extendedGamepad != nil { return }
+            clearGamepadInputs(current)
         }
+        connectedGamepad = controller
+        setupGamepadInputs(controller)
+        onGamepadStateChange?(controller)
     }
 
     @objc private func controllerDidDisconnect(_ notification: Notification) {
@@ -514,15 +518,27 @@ final class InputManager {
             clearGamepadInputs(controller)
             connectedGamepad = nil
             onGamepadStateChange?(nil)
+            // Another gamepad is still attached (e.g. cable pulled, Bluetooth one still on): use it
+            let rest = GCController.controllers().filter { $0 !== controller }
+            if let next = rest.first(where: { $0.extendedGamepad != nil }) ?? rest.first(where: { $0.microGamepad != nil }) {
+                controllerDidConnect(Notification(name: .GCControllerDidConnect, object: next))
+            }
         }
     }
 
     private func setupGamepadInputs(_ controller: GCController) {
         // Extended gamepad (full layout: 2 sticks, D-pad, 4 face, 4 triggers, 4 buttons)
         if let ext = controller.extendedGamepad {
+            // Xbox / PS buttons would otherwise open Control Center, the screenshot menu and so on:
+            // while the app is in front they belong to the game.
+            ext.buttonHome?.preferredSystemGestureState = .disabled
+            ext.buttonMenu.preferredSystemGestureState = .disabled
+            ext.buttonOptions?.preferredSystemGestureState = .disabled
             ext.valueChangedHandler = { [weak self] _, _ in
                 self?.processExtendedGamepad(ext)
             }
+            // Take the current position right away (sticks held while connecting)
+            processExtendedGamepad(ext)
         }
         // Micro gamepad (Apple TV remote style)
         else if let micro = controller.microGamepad {
@@ -610,13 +626,15 @@ final class InputManager {
     private func processExtendedGamepad(_ ext: GCExtendedGamepad) {
         var s = PadState()
 
-        // Left stick
-        s.lx = clamp255(128 + Int(ext.leftThumbstick.xAxis.value * 127))
-        s.ly = clamp255(128 - Int(ext.leftThumbstick.yAxis.value * 127))
+        // Sticks. Xbox sticks rest a few percent off center; without a deadzone that drift would permanently
+        // override the on-screen sticks, so the center is cut out and the rest is rescaled.
+        let left = stickWithDeadzone(ext.leftThumbstick.xAxis.value, ext.leftThumbstick.yAxis.value)
+        s.lx = clamp255(128 + Int(left.x * 127))
+        s.ly = clamp255(128 - Int(left.y * 127))
 
-        // Right stick
-        s.rx = clamp255(128 + Int(ext.rightThumbstick.xAxis.value * 127))
-        s.ry = clamp255(128 - Int(ext.rightThumbstick.yAxis.value * 127))
+        let right = stickWithDeadzone(ext.rightThumbstick.xAxis.value, ext.rightThumbstick.yAxis.value)
+        s.rx = clamp255(128 + Int(right.x * 127))
+        s.ry = clamp255(128 - Int(right.y * 127))
 
         // D-pad (separate from left stick on extended gamepad)
         if ext.dpad.up.isPressed { s.buttons |= Kind.up.bit }
@@ -635,18 +653,30 @@ final class InputManager {
         if ext.rightShoulder.isPressed { s.buttons |= Kind.r1.bit }
         s.l2 = Int(ext.leftTrigger.value * 255)
         s.r2 = Int(ext.rightTrigger.value * 255)
+        // Xbox triggers are analog only: the digital L2 / R2 bit is set once they are pressed a little
+        if s.l2 > 30 || ext.leftTrigger.isPressed { s.buttons |= Kind.l2.bit }
+        if s.r2 > 30 || ext.rightTrigger.isPressed { s.buttons |= Kind.r2.bit }
 
         // Stick clicks
         if ext.leftThumbstickButton?.isPressed ?? false { s.buttons |= Kind.l3.bit }
         if ext.rightThumbstickButton?.isPressed ?? false { s.buttons |= Kind.r3.bit }
 
         // Menu buttons
-        if ext.buttonMenu.isPressed { s.buttons |= Kind.options.bit }
-        if ext.buttonHome?.isPressed ?? false { s.buttons |= Kind.ps.bit }
-        // Share button not on standard extended gamepad
+        if ext.buttonMenu.isPressed { s.buttons |= Kind.options.bit }            // Xbox Menu = Options
+        if ext.buttonOptions?.isPressed ?? false { s.buttons |= Kind.share.bit } // Xbox View = Share
+        if ext.buttonHome?.isPressed ?? false { s.buttons |= Kind.ps.bit }       // Xbox logo = PS
 
         gamepadInput = s
         mergeAndEmit()
+    }
+
+    /// Radial deadzone: the center is cut out, the rest is stretched back to 0...1 so the stick does not jump.
+    private func stickWithDeadzone(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+        let deadzone: Float = 0.12
+        let len = (x * x + y * y).squareRoot()
+        if len <= deadzone { return (0, 0) }
+        let k = min(1, (len - deadzone) / (1 - deadzone)) / len
+        return (x * k, y * k)
     }
 
     private func processMicroGamepad(_ micro: GCMicroGamepad) {
