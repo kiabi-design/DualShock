@@ -183,6 +183,7 @@ class ControllerView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         main.removeCallbacksAndMessages(null)
+        stopCamera()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && hasPointerCapture()) releasePointerCapture()
     }
 
@@ -272,11 +273,6 @@ class ControllerView(context: Context) : View(context) {
     }
 
     // MARK: - Touch camera (swipe to look)
-
-    override fun onDetachedFromWindow() {
-        stopCamera()
-        super.onDetachedFromWindow()
-    }
 
     /**
      * A finger that starts in the free area (not on any control) of the right part of the screen is the camera.
